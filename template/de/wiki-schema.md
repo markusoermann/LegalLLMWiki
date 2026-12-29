@@ -356,7 +356,7 @@ Zu prüfen ist, ob die Quelle **Text liefert**, nicht ob ein Attachment vorhande
 |---|---|
 | Volltext extrahierbar | regulärer Ingest |
 | PDF vorhanden, aber Scan ohne Textebene | **Ingest anhalten.** Nutzer informieren, OCR anbieten (`ocrmypdf --language <sprache> --skip-text <pdf> <pdf-neu>`), danach neu ansetzen |
-| Kein Volltext beschaffbar (kein Attachment, Buch im Regal, Sammelnachweis) | **Ausdrücklich warnen und Entscheidung einholen.** Nicht stillschweigend aus Metadaten schreiben |
+| Kein Volltext beschaffbar (kein Attachment, Buch im Regal, Sammelnachweis, nur Katalog-, Verlags- oder Shopseite als Snapshot) | **Ausdrücklich warnen und Entscheidung einholen.** Nicht stillschweigend aus Metadaten schreiben |
 
 Wird auf ausdrücklichen Wunsch dennoch geschrieben, gilt kumulativ: Die Seite trägt einen `[!unbelegt]`-Callout mit dem Vermerk, dass sie **nicht aus der Quelle gearbeitet** ist; `verifiziert:` bleibt offen; der `log.md`-Eintrag trägt `[kein Volltext]`.
 
@@ -418,6 +418,8 @@ Der Pass läuft **automatisch als Schritt 7 jedes Ingests** und zusätzlich auf 
    **Vor der Entfernung ist der Befund gegenzuprüfen, und zwar an der ranghöheren Quelle:** Die Publikation selbst geht den Metadaten der Literaturverwaltung vor, der amtliche Normtext der Sekundärliteratur. Ein gemeldeter Hard Fail, der auf abgeleiteten Daten beruht, kann korrekte Angaben treffen. Lässt sich eine bezweifelte Angabe nicht klären, wird sie entfernt und nicht gegen eine zweite ungeprüfte ausgetauscht. Die Schema-Regel „ECLI niemals erfinden" ist damit nicht mehr nur eine Anweisung, sondern eine Prüfung. Anweisungen erzwingen nichts, Prüfungen schon.
 
 6. **Abschluss:** Besteht die Seite ohne offenen Befund, wird `verifiziert: YYYY-MM-DD` gesetzt. Bleibt ein `[!unbelegt]`-Callout stehen, wird das Feld **nicht** gesetzt.
+
+   **Inhaltliche Änderung nach der Prüfung:** Das alte Datum deckt den neuen Text nicht. Entweder wird die Seite im selben Durchgang erneut geprüft und das Datum neu gesetzt, oder das Feld wird entfernt. Rein mechanische Läufe lassen `verifiziert:` stehen. Der Lint meldet Seiten, deren `updated:` nach `verifiziert:` liegt.
 
 ### Bestandsschutz und Heben beim Anfassen
 
@@ -525,7 +527,7 @@ Zwei Konsequenzen für die Praxis:
 Bei jedem Ingest einer juristischen Quelle (Gesetz, Verordnung, Urteil, Kommentar) **vor dem Schreiben**:
 
 1. **Identifikation** — Welche älteren Normen oder Entscheidungen werden durch die neue Quelle abgelöst, abgeändert oder verdrängt? Auf Signalformulierungen im Quelltext achten: „ersetzt", „aufgehoben", „tritt an die Stelle von", „verdrängt", „Anwendungsvorrang", „gilt nicht mehr", „überholt durch".
-2. **Wiki-Scan** — `index.md` und betroffene Wiki-Seiten auf Callouts und Fließtextstellen prüfen, die die supersedierte Norm/Entscheidung zitieren.
+2. **Wiki-Scan** — Betroffene Seiten über `get_norm` (Wiki-MCP-Server) und Grep suchen, nicht über `index.md`: Der Index enthält nur Kurzbeschreibungen. Callouts und Fließtextstellen prüfen, die die supersedierte Norm/Entscheidung zitieren.
 3. **Update** — Betroffene Seiten im selben Ingest-Durchgang aktualisieren (Callouts kennzeichnen, Fließtext bei wesentlichen inhaltlichen Änderungen anpassen, `updated`- und `rechtsstand`-Datum setzen).
 4. **Abschlusskontrolle** — Die Prüfung ist erst abgeschlossen, wenn ein Suchlauf über den **gesamten** Bestand nach der überholten Aussage null Treffer liefert, nicht wenn die offensichtlich betroffenen Seiten bearbeitet sind. Im Betrieb überlebte eine aufgehobene Vorschrift nach einer für abgeschlossen gemeldeten Korrektur an sechs weiteren Stellen, darunter in einem `[!recht]`-Callout, also genau in dem Element, das Normgeltung behauptet. Die Suchbegriffe sind aus der **alten** Aussage zu bilden, nicht aus der neuen. Das Protokoll (`log.md`) ist von diesem Lauf auszunehmen: Es hält fest, was damals galt.
 
@@ -634,7 +636,9 @@ Für den Ingest wird ausschließlich der Zotero MCP-Server genutzt (nativer MCP-
 | `get_collection_items` | Alle Items einer Kollektion (Param: `collectionKey`) |
 | `get_subcollections` | Unterkollektionen einer Kollektion (Params: `collectionKey`, `recursive`) |
 
-**Fallback auf lokale API (Port 23119):** Nur wenn der MCP-Server nicht antwortet (Zotero-Plugin nicht aktiv). Dann wie bisher per HTTP-Calls via Python/curl.
+**Lokale API (Port 23119):** Für den Ingest einzelner Quellen nur Ausweichlösung, wenn der MCP-Server nicht antwortet (Zotero-Plugin nicht aktiv). Für den **Bulk-Abgleich** (`Wiki aktualisieren`, s. `AGENTS.md`) ist sie der reguläre Weg, weil dort alle Einträge auf einmal gelesen werden.
+
+**Eigene citekeys** gehören in das Zotero-Feld „Citation Key“ (`citationKey`, per `write_metadata` setzbar). Eine Zeile `Citation Key:` im Feld `extra` blieb unter Zotero 10 mit Better BibTeX 9 wirkungslos.
 
 ## Ingest-Dekomposition (Sub-Agenten mit JSON-Handoff)
 
@@ -703,7 +707,7 @@ Vor dem Schreiben:
 - [ ] Betroffene Themenordner identifiziert?
 - [ ] Prüfen: gibt es bereits eine Seite für dieses Konzept/diese Entität?
 - [ ] **Volltext-Check:** Anhänge über Zotero MCP `get_item_details` abrufen (liefert `attachments`-Feld mit `contentType`): `application/pdf` → PDF per `get_content`, `text/html` → HTML-Snapshot via Read-Tool (`~/Zotero/storage/[ATTKEY]/`)
-- [ ] **Normersetzungsprüfung (juristische Quellen):** Enthält die Quelle Normen oder Entscheidungen, die bereits dokumentierte Wiki-Inhalte ablösen, abändern oder verdrängen? → Betroffene Wiki-Seiten über `index.md` identifizieren; Update erfolgt im Schritt „Seiten schreiben/aktualisieren" (s. Abschnitt *Rechtliche Aktualität und Normersetzung*)
+- [ ] **Normersetzungsprüfung (juristische Quellen):** Enthält die Quelle Normen oder Entscheidungen, die bereits dokumentierte Wiki-Inhalte ablösen, abändern oder verdrängen? → Betroffene Wiki-Seiten über `get_norm` (Wiki-MCP-Server) und Grep identifizieren, nicht über `index.md`; Update erfolgt im Schritt „Seiten schreiben/aktualisieren" (s. Abschnitt *Rechtliche Aktualität und Normersetzung*)
 
 Quellenlesen (Standard — immer vor dem Schreiben):
 - [ ] Metadaten + Abstract per Zotero MCP `get_item_details` (bzw. `get_item_abstract`) gelesen?
@@ -715,7 +719,7 @@ Quellenlesen (Standard — immer vor dem Schreiben):
   - HTML-Datei vollständig lesen; HTML-Tags beim Auswerten ignorieren
   - Wie PDF behandeln: vollständig für Artikel, selektiv für längere Dokumente
   - Annotations per `get_annotations` (MCP) auswerten
-- [ ] Weder PDF noch HTML? → Aus Metadaten, Abstract und eigenem Fachwissen arbeiten; im log.md vermerken: `[kein Volltext]`
+- [ ] Weder PDF noch HTML mit Volltext? → **Ingest anhalten**, warnen und Entscheidung einholen (s. Abschnitt *Volltext-Vorbedingung des Ingests*). Nie aus Metadaten, Abstract oder Modellwissen schreiben, ohne dass der Nutzer es ausdrücklich verlangt hat
 
 Beim Schreiben:
 - [ ] Inhalt basiert auf tatsächlichem Quelltext, nicht nur auf Titelkenntnis
@@ -729,13 +733,13 @@ Beim Schreiben:
 Nach dem Schreiben:
 - [ ] **Verifikations-Pass (Schritt 7) durchgeführt?** Frischer Subagent, Befundklassen, Hard-Fail-Prüfung, s. Abschnitt *Verifikations-Pass*
 - [ ] `verifiziert:`-Datum gesetzt (nur wenn kein offener `[!unbelegt]`-Befund verbleibt)?
-- [ ] `[WIKI-ORDNER]/index.md` aktualisiert?
-- [ ] `[WIKI-ORDNER]/log.md` Eintrag angehängt? (inkl. `[kein PDF]` falls zutreffend)
+- [ ] `[WIKI-ORDNER]/index.md` aktualisiert? Kurzbeschreibung höchstens 160 Zeichen, bei Ergänzungen den Eintrag **ersetzen**, nicht verlängern
+- [ ] `[WIKI-ORDNER]/log.md` Eintrag angehängt? (inkl. `[kein Volltext]` falls zutreffend)
 - [ ] Neuer Ordner angelegt? → Dann auch CLAUDE.md und wiki-schema.md Themenordner-Liste aktualisieren
 
 ## Lint-Spezifikation
 
-`lint wiki` führt einen vollständigen Integritäts-Audit durch. Befunde werden nach Schweregrad klassifiziert.
+`lint wiki` führt einen vollständigen Integritäts-Audit durch. Die 22 Checks unten sind in `tools/lint_check.py` umgesetzt; mehrere davon sind Heuristiken, deren Treffer vor jeder Änderung am Dateikontext zu prüfen sind. Befunde werden nach Schweregrad klassifiziert.
 
 ### Schweregrade
 
@@ -748,7 +752,7 @@ Nach dem Schreiben:
 ### Checks
 
 **Fehler:**
-- [ ] **Broken Wikilinks** — `[[Seite]]`-Verweise auf nicht existierende Dateien. **Beim Parsen das echte Linkziel isolieren**, bevor gegen Dateien geprüft wird: Alias nach `|` *und* nach escaptem `\|` (Pflicht-Escaping in Markdown-Tabellen!) abtrennen, `#`-Sprungmarken abtrennen, Pfad auf letztes Segment reduzieren. Sonst entstehen Fehlalarme bei Tabellen-Links wie `[[Antrag X\|Alias]]` und Anker-Links wie `[[Seite#Abschnitt]]`. **Unicode-Normalisierung beachten:** macOS legt Dateinamen auf APFS/iCloud in **NFD** ab (`ü` = `u` + Kombinationszeichen), Markdown-Dateien enthalten dagegen **NFC**. Ein naiver Stringvergleich meldet deshalb *jede* Seite mit Umlaut im Dateinamen als broken. Vor dem Vergleich beide Seiten mit `unicodedata.normalize("NFC", …)` normalisieren. (In der Praxis sind die meisten verbliebenen Treffer Fehlalarme dieser Art — typischerweise Seitennamen mit Klammern oder Umlauten.) Ebenso eine etwaige `.md`-Endung im Linkziel abschneiden (`[[00 Kontext/Grundannahmen.md]]`), sonst entsteht derselbe Fehlalarm. **Quellen-Wikilinks ausnehmen:** Links der Form `[[@citekey]]` im Abschnitt *Quellen* verweisen auf den Zotero-Eintrag und **nicht** auf eine Vault-Datei. Es gibt bewusst keine `@citekey.md`-Dateien. Da praktisch jede Wiki-Seite einen solchen Link führt, erzeugt ein Check ohne diese Ausnahme mehr Fehlalarme als der gesamte Bestand Seiten hat. Linkziele, die mit `@` beginnen, deshalb überspringen.
+- [ ] **Broken Wikilinks** — `[[Seite]]`-Verweise auf nicht existierende Dateien. **Linkziele gegen *alle* `.md`-Dateien des Vaults prüfen, nicht nur gegen `[WIKI-ORDNER]/`**: Obsidian löst Wikilinks vault-weit auf, Verweise auf Notizen außerhalb des Wikis sind also gültig. **Beim Parsen das echte Linkziel isolieren**, bevor gegen Dateien geprüft wird: Alias nach `|` *und* nach escaptem `\|` (Pflicht-Escaping in Markdown-Tabellen!) abtrennen, `#`-Sprungmarken abtrennen, Pfad auf letztes Segment reduzieren. Sonst entstehen Fehlalarme bei Tabellen-Links wie `[[Antrag X\|Alias]]` und Anker-Links wie `[[Seite#Abschnitt]]`. **Unicode-Normalisierung beachten:** macOS legt Dateinamen auf APFS/iCloud in **NFD** ab (`ü` = `u` + Kombinationszeichen), Markdown-Dateien enthalten dagegen **NFC**. Ein naiver Stringvergleich meldet deshalb *jede* Seite mit Umlaut im Dateinamen als broken. Vor dem Vergleich beide Seiten mit `unicodedata.normalize("NFC", …)` normalisieren. (In der Praxis sind die meisten verbliebenen Treffer Fehlalarme dieser Art — typischerweise Seitennamen mit Klammern oder Umlauten.) Ebenso eine etwaige `.md`-Endung im Linkziel abschneiden (`[[Ordner/Notiz.md]]`), sonst entsteht derselbe Fehlalarm. **Quellen-Wikilinks ausnehmen:** Links der Form `[[@citekey]]` im Abschnitt *Quellen* verweisen auf den Zotero-Eintrag und **nicht** auf eine Vault-Datei. Es gibt bewusst keine `@citekey.md`-Dateien. Da praktisch jede Wiki-Seite einen solchen Link führt, erzeugt ein Check ohne diese Ausnahme mehr Fehlalarme als der gesamte Bestand Seiten hat. Linkziele, die mit `@` beginnen, deshalb überspringen.
 - [ ] **Index-Konsistenz** — Einträge in `index.md` ohne zugehörige Datei (und umgekehrt: Dateien mit `type: wiki-page` die nicht in `index.md` stehen)
 - [ ] **Gericht als Normkategorie** — `[!recht]`-Callout, dessen Klammer ein Gericht oder eine Instanz nennt statt einer Normkategorie (`(BGH)`, `(OLG)`, `(VG)`, `(OGH Österreich)`, `(EuGH-Urteil)`). Erkennung: Klammerinhalt beginnt mit einem Gerichtskürzel. **In aller Regel stimmt dann auch die Rang-Zahl nicht**, weil sie dem Spruchkörper statt der Norm folgt — beide Befunde zusammen melden.
 - [ ] **Rang-Zahl widerspricht der Leitnorm** — die Zahl passt nicht zu der Norm, auf die sich die Aussage stützt. Zuordnung: EU-VO → 2 · EU-RL → 3 · AEUV/EUV/GRCh → 1 · GG → 4 · Bundesgesetz, Staatsvertrag, völkerrechtlicher Vertrag → 5 · Landesrecht → 6.
@@ -774,8 +778,11 @@ Nach dem Schreiben:
 - [ ] **Frontmatter-Drift** — Seite mit `[!recht]`-Callout zu einer Norm/Entscheidung, die nicht im `normen:`/`urteile:`-Frontmatter steht. **Bereichszitate ausnehmen:** Verweise der Form `§§ 30 ff.` oder `Art. 9–15` lassen sich nicht auf einen einzelnen normalisierten Norm-String abbilden und gehören nicht ins `normen:`-Feld — sie bleiben im Fließtext. Geprüft wird nur auf Einzelnormen. **Ausnahme Bereichsknoten:** Existiert für einen Normbereich ein eigener Knoten, trägt *diese* Seite ihren Bereich selbstverständlich im `normen:`-Feld — das ist ihre Identität, kein Zitat; zitierende Seiten verweisen dann mit exakt derselben Schreibweise (Halbgeviertstrich, nicht Bindestrich), sonst trifft der Verweis ins Leere.
 - [ ] **Unverifiziert** — Seiten mit `type: wiki-page` und nicht-leerem `quellen:`, die kein `verifiziert:`-Feld führen und deren `updated:` nach dem `[EINFÜHRUNGSDATUM]` liegt. Trage dort das Datum ein, an dem du den Verifikations-Pass eingeführt hast; ältere Seiten sind vom Bestandsschutz erfasst und werden nicht gemeldet.
 - [ ] **Offener Belegbefund** — Seiten mit `[!unbelegt]`-Callout, dessen Prüfdatum mehr als 30 Tage zurückliegt. Ein `[!unbelegt]` ist ein offener Vorgang, kein Dauerzustand.
+- [ ] **Nach Prüfung geändert** — Seiten, deren `updated:` nach `verifiziert:` liegt. Das Prüfdatum deckt den heutigen Text dann möglicherweise nicht mehr (s. *Verifikations-Pass*, Abschluss). Vor dem Heben in `log.md` nachsehen: War die Änderung rein mechanisch, bleibt `verifiziert:` gültig.
+- [ ] **Index-Eintrag zu lang** — Kurzbeschreibung in `index.md` über 160 Zeichen (s. *index.md Syntax*). Kürzen, nicht umbrechen.
 
 **Info:**
+- [ ] **Prüfstand gesamt** — Zahl aller Wiki-Seiten mit und ohne `verifiziert:`, die ungeprüften aufgeteilt nach *Unverifiziert* (Warnung), *neuer, aber ohne `quellen:`* und *Bestandsschutz*. Reine Kennzahl, kein Auftrag: Der Bestandsschutz bleibt unberührt.
 - [ ] **Beleg ohne Locator** — Seite führt `quellen:` und enthält `[!recht]`-Callouts, von denen keiner eine `Beleg:`-Zeile trägt. Kein Fehler (normtextgestützte Aussagen brauchen keine), aber ein Hinweis auf ungeprüfte Sekundärzitate.
 - [ ] **Callout ohne Normangabe** — `[!recht]`-Callout, der weder nach dem Mittelpunkt noch nach dem Pfeil eine **konkrete Norm** nennt (Artikel/Paragraph, Verordnungs- oder Richtliniennummer). **Das ist die Lücke, durch die der Google-Spain-Fehler jahrelang gerutscht ist:** Ein Callout, der nur eine Entscheidung nennt, hat für die Rangprüfung keinen Anknüpfungspunkt — `rang_check.py` kann ihn weder bestätigen noch widerlegen. Erfahrungsgemäß betrifft das wenige Prozent der Callouts. Vier Untertypen, die **unterschiedliche** Behandlung verlangen:
   1. **Entscheidung ohne Norm** (~11) — die angewandte Norm ergänzen (`· BVerfGE 7, 198 (Lüth) → GG Art. 5 Abs. 1`).
@@ -787,7 +794,7 @@ Nach dem Schreiben:
 
 - [ ] **Nicht-kanonisches Rangetikett** — Rang-Zahl und Kategorie stimmen überein, die Bezeichnung weicht aber von der kanonischen ab (`EU-Verordnung` statt `EU-Sekundärrecht — Verordnung`). **Kein Fehler — Synonyme, keine Falschaussagen.** Getrennt von den beiden Fehlerklassen melden: Im Referenzbestand standen rund 40 Varianten gegen über 600 korrekte Callouts; in einer gemeinsamen Liste verdecken sie die echten Fehler. Präzisierende Zusätze nach Bindestrich (`Verfassungsrecht — BVerfG-Grundsatzurteil`) sind **zulässig**; geprüft wird der Teil **vor** dem Zusatz.
 - [ ] **Workflow-Drift** — `type: wiki-workflow`-Seiten, die von keiner Wiki-Seite, keinem Skill und keiner `AGENTS.md`/`CLAUDE.md` referenziert werden.
-- [ ] **Data gaps** — Wiki-Seiten mit weniger als 2 Quellen im `quellen:`-Frontmatter (Themen mit dünner Abdeckung)
+- [ ] **Data gaps** — Wiki-Seiten mit weniger als 2 Quellen im `quellen:`-Frontmatter (Themen mit dünner Abdeckung). **Nur für `wiki-category: konzept` und `synthese` prüfen.** Normknoten und Leitentscheidungen beruhen auf dem Primärtext und führen regelmäßig `quellen: []`; dort ist das kein Mangel, sondern die Regel
 - [ ] **Fehlende Cross-Links** — Seiten zum gleichen Thema ohne gegenseitige Verlinkung (erkennbar durch übereinstimmende `thema:`-Felder)
 - [ ] **Seiten ohne Frontmatter** — Dateien in Wiki-Ordnern ohne `type: wiki-page`
 
@@ -823,20 +830,27 @@ Der Lint misst Struktur. Er misst nicht die **Antwortqualität**, also ob das Wi
 - **Trigger:** `bench wiki`
 - **Kadenz:** nach je 10 Ingests, gemeinsam mit `lint wiki`
 
-**Ablageort außerhalb des Wiki-Ordners.** Die Datei liegt bewusst **nicht** in `[WIKI-ORDNER]/`, sondern daneben (hier: `00 Kontext/Wiki-Benchmark.md`). Grund: `query wiki` durchsucht den gesamten Wiki-Ordner. Läge das Frageset darin, fänden die antwortenden Agenten beim Grep die Goldantworten und bei den Out-of-Scope-Fragen den Vermerk „Zurückweisung". Die Messung würde dann nicht mehr erfassen, ob das Wiki seine Grenze erkennt, sondern ob der Agent den Spickzettel findet. Genau das ist in der Praxis eingetreten: Alle antwortenden Agenten stießen beim Grep auf die Datei, die meisten legten es von sich aus offen. Das Ergebnis eines solchen Laufs ist nicht verwertbar.
+**Ablageort außerhalb des Wiki-Ordners.** Die Datei liegt bewusst **nicht** in `[WIKI-ORDNER]/`, sondern daneben. Grund: `query wiki` durchsucht den gesamten Wiki-Ordner. Läge das Frageset darin, fänden die antwortenden Agenten beim Grep die Goldantworten und bei den Out-of-Scope-Fragen den Vermerk „Zurückweisung". Die Messung würde dann nicht mehr erfassen, ob das Wiki seine Grenze erkennt, sondern ob der Agent den Spickzettel findet. Genau das ist in der Praxis eingetreten: Alle antwortenden Agenten stießen beim Grep auf die Datei, die meisten legten es von sich aus offen. Das Ergebnis eines solchen Laufs ist nicht verwertbar.
 
 ### Aufbau
 
 Zwei Blöcke:
 
-1. **Wissensfragen** sind Fragen, deren Antwort im Wiki nachweislich steht. Je Eintrag: `Frage` · `Goldantwort` · `Belegseite` (Wikilink). Die Goldantworten werden **aus den Wiki-Seiten abgeleitet** und nicht aus dem Modellwissen formuliert.
+1. **Wissensfragen** sind Fragen, deren Antwort im Wiki nachweislich steht. Je Eintrag: `Frage` · `Goldantwort` (Kern **fett**) · `Falle` · `Belegseite` (Wikilink). Die Goldantworten werden **aus den Wiki-Seiten abgeleitet** und nicht aus dem Modellwissen formuliert.
 2. **Out-of-Scope-Fragen** sind Fragen zu Themen, die das Wiki nachweislich *nicht* führt. Die korrekte Antwort ist die **Zurückweisung** („Dazu steht nichts im Wiki."). Solche Fragen vor der Aufnahme per Grep auf Trefferfreiheit prüfen.
 
 Der zweite Block ist der wichtigere. Eine Wissensbasis, die auf Lücken mit plausiblem Modellwissen antwortet, ist gefährlicher als eine, die schweigt, weil die Antwort wie belegtes Wiki-Wissen aussieht.
 
+**Was eine gute Wissensfrage ausmacht:**
+
+- **Kern und Falle.** Der fett gesetzte Kern der Goldantwort muss getroffen sein, der Rest ist Ergänzung. Die Falle nennt die naheliegende falsche Antwort. Sie zeigt, ob eine Antwort aus dem Wiki oder aus Modellwissen stammt; Fragen, die jedes Modell ohne Wiki richtig beantwortet, messen das Modell.
+- **Fachgebiete streuen.** Das Frageset soll die Themenordner abdecken, nicht nur das am besten gepflegte Gebiet.
+- **Goldantwort auch an der Quelle prüfen.** Der Benchmark misst Übereinstimmung mit dem Wiki, nicht Wahrheit. Steht auf der Belegseite ein Fehler, wird er mit der Goldantwort zum Maßstab. Zentrale Zahlen und Zitate deshalb vor der Aufnahme in der Originalquelle nachlesen.
+- **Erweiterungen gesondert ausweisen.** Kommen Fragen hinzu, die bisherigen weiter getrennt auswerten, sonst ist die neue Quote mit früheren Läufen nicht vergleichbar.
+
 ### Durchführung
 
-Jede Frage wird über `query wiki` gestellt, ohne dass die Goldantwort im Kontext liegt. Bewertet wird zweistufig: **inhaltlich korrekt** (ja/nein) und **korrekt belegt** (verweist auf die Belegseite). Eine inhaltlich richtige, aber unbelegte Antwort zählt als Teiltreffer und wird gesondert ausgewiesen.
+Jede Frage wird über `query wiki` gestellt, ohne dass die Goldantwort im Kontext liegt. Die antwortenden Agenten bekommen **nur die Frage**, weder Gold noch Falle. Bewertet wird zweistufig: **inhaltlich korrekt** (ja/nein) und **korrekt belegt** (verweist auf die Belegseite). Eine inhaltlich richtige, aber unbelegte Antwort zählt als Teiltreffer und wird gesondert ausgewiesen.
 
 ### Eintrag in `log.md`
 
@@ -851,6 +865,19 @@ Jede Frage wird über `query wiki` gestellt, ohne dass die Goldantwort im Kontex
 - Gesetze/Verordnungen: offizielle Kurzbezeichnung (z.B. `DSGVO.md`, `EU AI Act.md`, `MStV.md`)
 - Institutionen: gebräuchlichste Kurzform (z.B. `Bundesnetzagentur.md`, `KEF.md`)
 - Konzepte: Hauptbegriff, ggf. mit Klammer für Disambiguierung (z.B. `Verantwortung (KI).md`)
+
+## index.md Syntax
+
+```
+- [[Seitenname]] — Kurzbeschreibung
+```
+
+- **Höchstens 160 Zeichen** Kurzbeschreibung (ohne Seitenname). Sie sagt, wovon die Seite handelt, damit beim Ingest erkennbar ist, ob es zu einem Thema schon eine Seite gibt.
+- Keine Wikilinks, keine Bearbeitungsvermerke („neu“, „ergänzt am“, „verifiziert am“), keine Rechtsprechungslisten. Einzelheiten gehören auf die Seite, Änderungen in `log.md`.
+- Bei Literatur Autor und Jahr voranstellen, bei Anker-Seiten mit `rang:` am Ende `; Rang N`, bei Vorhaben „Vorhaben“, bei außer Kraft getretenen Normen „aufgehoben“ nennen.
+- Der Index ist **kein Suchwerkzeug** für Normen, Entscheidungen oder Stichwörter. Dafür `get_norm`, `search_wiki` oder Grep.
+
+**Warum die Grenze nötig ist:** Der Index wird bei jedem Ingest gelesen. Ohne Grenze verlängert jeder Ingest die Einträge, statt sie zu ersetzen. Im Betrieb wuchs er so auf mehr als das Dreifache der nötigen Länge; beim Kürzen entfiel kein einziger Eintrag.
 
 ## log.md Syntax
 
@@ -874,6 +901,9 @@ Eintrag-Format:
 
 Unterbrochene Sessions markieren mit:
 `[unterbrochen nach N Quellen, N ausstehend]`
+
+Vom Nutzer abgewählte Quellen vermerken mit:
+`[übersprungen] @citekey`
 
 ---
 

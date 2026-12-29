@@ -5,7 +5,7 @@ Alle Trigger sind in `AGENTS.md` definiert; der Agent erkennt sie im Chat. Vor j
 | Trigger | Was passiert |
 |---|---|
 | `ingest @citekey` | Holt genau diese Zotero-Quelle (Metadaten, Abstract, Annotationen, PDF-Volltext) und schreibt/aktualisiert Wiki-Seiten. |
-| `Wiki aktualisieren` | Bulk-Ingest: liest letztes Datum aus `log.md`, holt alle neueren Zotero-Einträge. |
+| `Wiki aktualisieren` | Bulk-Ingest: gleicht die citekeys aus Zotero mit Wiki-Seiten und `log.md` ab, listet die offenen Quellen und wartet auf die Auswahl. Kein Stichtag, weil auch Lint- und Prüfeinträge das Datum in `log.md` vorrücken. |
 | `Aktualisiere Wiki: [Thema]` | Sucht Zotero nach Thema/Tag, verarbeitet alle Treffer. |
 | `query wiki: [Frage]` | Durchsucht `[WIKI-ORDNER]/` (Index + Grep), synthetisiert eine Antwort mit `[[Wikilinks]]`, bietet optional eine Synthese-Seite an. |
 | `lint wiki` | Integritäts-Audit (Broken Links, Orphans, fehlende Knoten, Frontmatter-Drift, Rangfehler) mit Schweregraden. |
@@ -26,7 +26,7 @@ Alle Trigger sind in `AGENTS.md` definiert; der Agent erkennt sie im Chat. Vor j
 ```
 
 ## Ingest-Ablauf (intern, immer gleich)
-1. `wiki-schema.md` lesen → 2. Zotero-Tools (`search_library` → `get_item_details` → `get_content` → `get_annotations`) → 3. `index.md` prüfen → 4. Themenordner bestimmen → 5. Seiten schreiben (max. ~15/Ingest), jede Kernaussage mit Locator (`Beleg:`-Zeile bzw. `(@citekey, S. N)`) → 6. **Verifikations-Pass** durch einen frischen Subagenten, danach `verifiziert:` setzen → 7. `index.md` aktualisieren → 8. `log.md`-Eintrag.
+1. `wiki-schema.md` lesen → 2. Zotero-Tools (`search_library` → `get_item_details` → `get_content` → `get_annotations`) → 3. **Volltext-Vorbedingung** prüfen (kein extrahierbarer Text: anhalten) → 4. `index.md` prüfen → 5. Themenordner bestimmen → 6. Seiten schreiben (max. ~15/Ingest), jede Kernaussage mit Locator (`Beleg:`-Zeile bzw. `(@citekey, S. N)`) → 7. **Verifikations-Pass** durch einen frischen Subagenten, danach `verifiziert:` setzen → 8. `index.md` aktualisieren (höchstens 160 Zeichen je Eintrag) → 9. `log.md`-Eintrag.
 
 ## Pflege
 - `lint wiki` und `bench wiki` regelmäßig (z.B. nach je 10 Ingests) gemeinsam ausführen: das eine misst Struktur, das andere Antwortqualität.

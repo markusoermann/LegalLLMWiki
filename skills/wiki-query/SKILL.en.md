@@ -28,11 +28,11 @@ Answers questions from the LLMWiki through structured search in `[WIKI-FOLDER]/`
 
 ### Step 1 — Read the index
 
-Read `[WIKI-FOLDER]/index.md`. Identify and note thematically relevant wiki pages.
+Read `[WIKI-FOLDER]/index.md`. Identify and note thematically relevant wiki pages. The index gives only a thematic overview (descriptions of up to 160 characters); norms, decisions, and keywords are found in step 2.
 
 ### Step 2 — Search
 
-**Preferred, whenever the wiki MCP server is connected:** `search_wiki` for full-text search, `get_norm` for norm references (returns the norm node plus every page carrying that norm in its `normen:` frontmatter), and `get_backlinks` for the neighbourhood of a page. These tools evaluate the frontmatter, which grep cannot do, and return markedly more complete hits for norm questions.
+**Preferred, whenever the wiki MCP server is connected:** `search_wiki` for full-text search (sorted by relevance, `total` gives the number of all hits), `get_norm` for norm references (returns the norm node plus every page carrying that norm in its `normen:` frontmatter), and `get_backlinks` for the neighbourhood of a page. These tools evaluate the frontmatter, which grep cannot do, and return markedly more complete hits for norm questions.
 
 **Without the MCP server: grep search.**
 
@@ -131,7 +131,7 @@ Concretely:
 - A source reference is **never** reconstructed. No page number, no citekey, no ECLI and no source of record
   that is not in the wiki.
 
-This discipline is measured: Block B of `[BENCHMARK-LOCATION]/benchmark.md` contains questions on areas of law the wiki
+This discipline is measured: Block 2 of `[BENCHMARK-LOCATION]/benchmark.md` contains questions on areas of law the wiki
 demonstrably does not cover. The correct answer there is the refusal in every case (see the `wiki-verify` skill).
 
 ## Limits

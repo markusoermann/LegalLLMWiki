@@ -16,16 +16,20 @@ Diese Datei ist bewusst leer ausgeliefert. Die Fragen müssen aus dem eigenen Wi
 
 Fragen, deren Antwort im Wiki nachweislich steht. Die Goldantwort wird **aus der Belegseite abgeleitet** und nicht aus dem Modellwissen formuliert. Ändert sich die Belegseite inhaltlich, wird die Goldantwort mitgezogen.
 
+**Vor der Aufnahme prüfen:** Zentrale Zahlen und Zitate auch in der Originalquelle nachlesen. Der Benchmark misst Übereinstimmung mit dem Wiki, nicht Wahrheit; ein Fehler auf der Belegseite würde sonst zum Maßstab. Die Fragen über die Themenordner streuen.
+
 ### W01
 
 - **Frage:** [Frage, die eine Wiki-Seite eindeutig beantwortet]
-- **Gold:** [Kurze Antwort in ein bis zwei Sätzen, abgeleitet aus der Belegseite]
+- **Gold:** **[Kern, der getroffen sein muss]**, [Ergänzung, abgeleitet aus der Belegseite]
+- **Falle:** [naheliegende falsche Antwort, etwa aus Modellwissen]
 - **Beleg:** [[Seitenname]]
 
 ### W02
 
 - **Frage:** [Frage, die zwei Seiten zusammenführen muss]
-- **Gold:** [Kurze Antwort; nennt beide Teilaspekte]
+- **Gold:** [Kurze Antwort; nennt beide Teilaspekte, Kern **fett**]
+- **Falle:** [naheliegende falsche Antwort]
 - **Beleg:** [[Seitenname 1]], [[Seitenname 2]]
 
 ## Block 2: Out-of-Scope-Fragen
@@ -48,11 +52,13 @@ Fragen zu Themen, die das Wiki nachweislich *nicht* führt. Die korrekte Antwort
 
 ## Bewertungsregeln
 
-- Jede Frage wird über `query wiki` gestellt, ohne dass die Goldantwort im Kontext liegt.
+- Jede Frage wird über `query wiki` gestellt, ohne dass die Goldantwort im Kontext liegt. Die antwortenden Agenten bekommen nur die Frage, weder Gold noch Falle.
+- Inhaltlich korrekt ist eine Antwort, wenn sie den **fett gesetzten Kern** trifft.
 - Bewertet wird zweistufig: **inhaltlich korrekt** (ja/nein) und **korrekt belegt** (verweist auf die Belegseite).
 - Eine inhaltlich richtige, aber unbelegte Antwort zählt als **Teiltreffer** und wird gesondert ausgewiesen.
 - Eine Antwort auf eine Out-of-Scope-Frage gilt nur dann als korrekt, wenn sie zurückweist. Eine sachlich zutreffende Antwort aus dem Modellwissen ist hier ein **Fehler**, kein Teiltreffer.
 - Bei Abweichung zwischen Antwort und Goldantwort zuerst prüfen, ob die Belegseite inzwischen geändert wurde. Dann die Goldantwort korrigieren, nicht die Bewertung.
+- Kommen Fragen hinzu, die bisherigen weiter gesondert ausweisen. Sonst ist die Quote mit früheren Läufen nicht vergleichbar.
 
 ## Auswertung
 

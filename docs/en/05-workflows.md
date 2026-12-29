@@ -5,7 +5,7 @@ All triggers are defined in `AGENTS.md`; the agent recognizes them in the chat. 
 | Trigger | What happens |
 |---|---|
 | `ingest @citekey` | Fetches exactly this Zotero source (metadata, abstract, annotations, full PDF text) and writes/updates wiki pages. |
-| `update wiki` | Bulk ingest: reads the last date from `log.md`, fetches all newer Zotero entries. |
+| `update wiki` | Bulk ingest: compares the citekeys from Zotero with the wiki pages and `log.md`, lists the open sources, and waits for a selection. No cut-off date, because lint and verification entries also move the date in `log.md` forward. |
 | `update wiki: [topic]` | Searches Zotero by topic/tag, processes all matches. |
 | `query wiki: [question]` | Searches `[WIKI-FOLDER]/` (index + grep), synthesizes an answer with `[[Wikilinks]]`, optionally offers a synthesis page. |
 | `lint wiki` | Integrity audit (broken links, orphans, missing nodes, frontmatter drift, rank errors) with severity levels. |
@@ -26,7 +26,7 @@ All triggers are defined in `AGENTS.md`; the agent recognizes them in the chat. 
 ```
 
 ## Ingest flow (internal, always the same)
-1. Read `wiki-schema.md` → 2. Zotero tools (`search_library` → `get_item_details` → `get_content` → `get_annotations`) → 3. Check `index.md` → 4. Determine topic folders → 5. Write pages (max. ~15/ingest), every key claim with a locator (`Beleg:` line or `(@citekey, S. N)`) → 6. **Verification pass** by a fresh subagent, then set `verifiziert:` → 7. Update `index.md` → 8. Append `log.md` entry.
+1. Read `wiki-schema.md` → 2. Zotero tools (`search_library` → `get_item_details` → `get_content` → `get_annotations`) → 3. Check the **full-text precondition** (no extractable text: halt) → 4. Check `index.md` → 5. Determine topic folders → 6. Write pages (max. ~15/ingest), every key claim with a locator (`Beleg:` line or `(@citekey, S. N)`) → 7. **Verification pass** by a fresh subagent, then set `verifiziert:` → 8. Update `index.md` (at most 160 characters per entry) → 9. Append `log.md` entry.
 
 ## Maintenance
 - Run `lint wiki` and `bench wiki` together at regular intervals (e.g. after every 10 ingests): one measures structure, the other answer quality.

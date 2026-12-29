@@ -1,7 +1,7 @@
 # Wiki Log
 
 *Append-only Protokoll aller Ingest- und Lint-Operationen. Wird ausschließlich vom Agenten geführt.*
-*Bulk-Trigger liest das Datum des neuesten Eintrags, um neue Zotero-Einträge zu identifizieren.*
+*Der Bulk-Abgleich sucht hier nach citekeys, nicht nach Daten. Jede verarbeitete oder abgewählte Quelle deshalb mit vollem `@citekey` eintragen.*
 
 ---
 
@@ -18,4 +18,6 @@
   → [N] neue Seiten, [N] aktualisiert
 
 - **Lint** — [N] Probleme gefunden, [N] behoben
+
+- [übersprungen] `@citekey`
 -->

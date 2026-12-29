@@ -137,7 +137,7 @@ The JSON files live in `/tmp/wiki-ingest/<citekey>/`, deliberately outside the v
 
 `lint wiki` measures structure, not answer quality. Without measurement there is no way to tell whether a schema change improved anything at all. File: `[BENCHMARK-LOCATION]/benchmark.md`, i.e. **outside** the wiki folder, so that answering agents cannot grep their way to the gold answers, trigger `bench wiki`, cadence after every 10 ingests together with `lint wiki`.
 
-1. **Knowledge questions:** questions whose answer is demonstrably in the wiki. Per entry: `question` · `gold answer` · `source page` (wikilink). Gold answers are derived from the wiki pages, not formulated from model knowledge.
+1. **Knowledge questions:** questions whose answer is demonstrably in the wiki. Per entry: `question` · `gold answer` (core in bold) · `trap` (obvious wrong answer) · `source page` (wikilink). Gold answers are derived from the wiki pages, not formulated from model knowledge.
 2. **Out-of-scope questions:** questions on topics the wiki demonstrably does not cover. Here the correct answer is **refusal** ("The wiki has nothing on that.").
 
 **The second block is the more important one.** A knowledge base that fills its gaps with plausible model knowledge is more dangerous than one that stays silent, because the invented answer looks exactly like sourced wiki knowledge.
@@ -147,6 +147,8 @@ Every question is posed via `query wiki` without the gold answer in context. Sco
 ```
 - **Bench** — knowledge 13/15 correct (11 substantiated), out-of-scope 5/5 refused
 ```
+
+The benchmark measures **agreement with the wiki, not truth**. If the source page contains an error, the gold answer turns it into the standard. Key figures and quotations should therefore be checked against the original source before they are added. When questions are added later, report the earlier ones separately, otherwise the rate is not comparable with previous runs.
 
 ## Where the procedure comes from
 

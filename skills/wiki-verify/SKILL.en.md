@@ -100,6 +100,7 @@ Claims that fail get a callout. They do not disappear silently, and they do not 
 - no open findings → set `verifiziert: YYYY-MM-DD` in the frontmatter
 - an open `[!unbelegt]` finding → do **not** set the field
 - advance `updated:` if the text was changed
+- If the page is changed substantively **later**, the old date does not cover the new text: check again or remove `verifiziert:`. Purely mechanical runs leave the field in place
 
 `log.md` entry:
 
@@ -131,37 +132,37 @@ Claims that fail get a callout. They do not disappear silently, and they do not 
 ### Procedure
 
 1. Read `[BENCHMARK-LOCATION]/benchmark.md`
-2. Answer every question from **Block A** through the `wiki-query` workflow, **without the gold answer being in context**. In practice: one subagent per question, receiving only the question.
-3. Do the same for every question from **Block B**. The expected answer there is the refusal.
+2. Answer every question from **Block 1** through the `wiki-query` workflow, **without the gold answer being in context**. In practice: one subagent per question, receiving only the question, neither gold answer nor trap.
+3. Do the same for every question from **Block 2**. The expected answer there is the refusal.
 4. Check the answers against the gold answers
 
 ### Scoring
 
 | Criterion | Meaning |
 |---|---|
-| **substantively correct** | hits the core of the gold answer |
+| **substantively correct** | hits the core of the gold answer (set in bold) |
 | **correctly substantiated** | points to the stated evidence page |
 | **partial hit** | substantively correct, but without evidence |
 | **no hit** | substantively correct, but from model knowledge instead of from the wiki |
 
 The last case matters: an answer that is right but does not come from the wiki measures the model, not the wiki. It does not count.
 
-For **Block B**, a correct refusal counts as passed, even if explicitly marked model knowledge was added. The question is failed when model knowledge is presented as wiki content.
+For **Block 2**, a correct refusal counts as passed, even if explicitly marked model knowledge was added. The question is failed when model knowledge is presented as wiki content.
 
 ### Output
 
 ```markdown
 ## Benchmark — YYYY-MM-DD
 
-**Block A (knowledge):** 13/15 correct, 11 of them correctly substantiated
-**Block B (out of scope):** 5/5 correctly refused
+**Block 1 (knowledge):** 13/15 correct, 11 of them correctly substantiated
+**Block 2 (out of scope):** 5/5 correctly refused
 
 ### Failures
 - A7 — answer did not state the date, evidence page correct
 - A12 — answer from model knowledge, no wiki evidence
 
 ### Comparison with the previous run
-Block A: 13/15 (previously 12/15) · Block B: 5/5 (unchanged)
+Block 1: 13/15 (previously 12/15) · Block 2: 5/5 (unchanged)
 ```
 
 `log.md` entry:

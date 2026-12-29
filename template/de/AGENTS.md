@@ -56,7 +56,7 @@ Eigene Nicht-Wiki-Ordner sind **nicht** Teil des Wikis. `Workflows/` ist ein **I
 | Befehl | Verhalten |
 |---|---|
 | `ingest @citekey` | Holt genau diese Zotero-Quelle (Metadaten, Abstract, Annotationen) und verarbeitet sie |
-| `Wiki aktualisieren` | Bulk-Ingest: liest letztes Datum aus `[WIKI-ORDNER]/log.md`, holt alle neueren Zotero-Einträge |
+| `Wiki aktualisieren` | Bulk-Ingest: listet alle Zotero-Quellen, die weder auf einer Wiki-Seite noch in `[WIKI-ORDNER]/log.md` vorkommen, und lässt den Nutzer auswählen (s. *Bulk-Abgleich*) |
 | `Aktualisiere Wiki: [Thema]` | Sucht Zotero nach diesem Thema/Tag, verarbeitet alle Treffer |
 | `lint wiki` | Prüft Wiki-Integrität mit Schweregrad-Klassifikation — Details in `wiki-schema.md` |
 | `query wiki: [Frage]` | Durchsucht `[WIKI-ORDNER]/` (Index + Grep), synthetisiert Antwort mit [[Wikilinks]], bietet Synthese-Seite an |
@@ -64,15 +64,26 @@ Eigene Nicht-Wiki-Ordner sind **nicht** Teil des Wikis. `Workflows/` ist ein **I
 | `bench wiki` | Führt den Gold-Benchmark aus `[BENCHMARK-ORT]/benchmark.md` aus (Wissensfragen und Out-of-Scope-Fragen) |
 | `workflow: [Name]` | Liest die Workflow-Seite `[WIKI-ORDNER]/Workflows/Workflow - [Name].md` und arbeitet sie Schritt für Schritt ab |
 
+### Bulk-Abgleich (`Wiki aktualisieren`)
+
+Maßgeblich ist der **Abgleich der citekeys, kein Stichtag**. Ein Stichtag aus `log.md` rückt auch bei Lint- und Verifikationseinträgen vor; Quellen, die vorher in Zotero kamen und noch nicht verarbeitet waren, bleiben dann unbemerkt liegen.
+
+1. Alle Zotero-Einträge über die lokale API holen (`http://localhost:23119/api/users/0/items`, seitenweise je 100) und das Feld `citationKey` lesen. Anhänge, Notizen und Annotationen auslassen.
+2. Jeden Eintrag abziehen, dessen citekey als **ganzes Wort** auf einer Wiki-Seite oder in `log.md` steht. Teiltreffer zählen nicht (`mustermannPlattform` ist nicht `mustermannPlattform2024`).
+3. Den Rest auflisten, neueste zuerst: Titel, Typ, Volltext ja/nein. Bei großem Altbestand nur die Zugänge seit Beginn des Wikis einzeln nennen, den Rest als Anzahl.
+4. Der Nutzer wählt aus. **Ohne Auswahl kein Ingest.** Abgewählte Quellen in `log.md` als `[übersprungen] @citekey` vermerken, damit sie nicht erneut erscheinen.
+
+Quellen, die `log.md` nicht nach citekey führt (etwa Newsletter nach Kalenderwoche), erfasst dieser Abgleich nicht. Für sie ein eigenes Kriterium festlegen.
+
 ### Ingest-Ablauf (immer gleich, unabhängig vom Trigger)
 1. `[WIKI-ORDNER]/wiki-schema.md` lesen
 2. Zotero MCP-Server (nativer Endpoint `http://127.0.0.1:23120/mcp`): Metadaten + Abstract per `get_item_details` (bzw. `get_item_abstract`); Volltext per `get_content` (`mode: "complete"` = ganzes Dokument, kein `page`-Parameter); Annotationen per `get_annotations`. Bei `ingest @citekey`: zuerst `search_library` mit q=citekey → `itemKey`, dann `get_item_details`.
-3. **Volltext-Vorbedingung prüfen (Abbruchkriterium).** Liefert `get_content` tatsächlich Text? **Ein vorhandenes PDF-Attachment genügt nicht** — ein Scan ohne OCR-Ebene liefert null Zeichen, sieht in der Attachment-Liste aber versorgt aus. Gegenprobe: `pdftotext -q <datei> -`. Bei einem Scan: **Ingest anhalten** und OCR anbieten. Ohne beschaffbaren Volltext: **ausdrücklich warnen und Entscheidung einholen**, nicht stillschweigend aus Metadaten schreiben (Details in `wiki-schema.md`, Abschnitt *Volltext-Vorbedingung des Ingests*)
+3. **Volltext-Vorbedingung prüfen (Abbruchkriterium).** Liefert `get_content` tatsächlich Text? **Ein vorhandenes PDF-Attachment genügt nicht** — ein Scan ohne OCR-Ebene liefert null Zeichen, sieht in der Attachment-Liste aber versorgt aus. Dasselbe gilt für einen HTML-Snapshot, der nur eine Katalog-, Verlags- oder Shopseite enthält. Gegenprobe: `pdftotext -q <datei> -`. Bei einem Scan: **Ingest anhalten** und OCR anbieten. Ohne beschaffbaren Volltext: **ausdrücklich warnen und Entscheidung einholen**, nicht stillschweigend aus Metadaten schreiben (Details in `wiki-schema.md`, Abschnitt *Volltext-Vorbedingung des Ingests*)
 4. `[WIKI-ORDNER]/index.md` lesen — existierende Wiki-Seiten prüfen
 5. Betroffene Konzepte/Entitäten identifizieren, Themenordner bestimmen
 6. Wiki-Seiten schreiben/aktualisieren (max. ~15 pro Ingest), [[Wikilinks]] setzen und **Locator setzen**: `Beleg:`-Zeile im `[!recht]`-Callout bei juristischen Aussagen, sonst Inline-Locator `(@citekey, S. N)`
 7. **Verifikations-Pass:** frischer Subagent prüft jede Aussage gegen ihre Quellenstelle, markiert Unbelegtes mit `[!unbelegt]`, entfernt Hard-Fails, setzt bei sauberem Befund `verifiziert:` (Details in `wiki-schema.md`)
-8. `[WIKI-ORDNER]/index.md` aktualisieren
+8. `[WIKI-ORDNER]/index.md` aktualisieren: Kurzbeschreibung höchstens 160 Zeichen, bestehende Einträge **ersetzen statt verlängern**
 9. `[WIKI-ORDNER]/log.md` Eintrag anhängen
 
 Bei großen Ingests (mehr als 3 Quellen oder Einzelquellen mit mehr als ~50 Seiten Volltext) den Ablauf in Sub-Agenten mit JSON-Handoff zerlegen, statt alles in ein Kontextfenster zu laden (Abschnitt *Ingest-Dekomposition* in `wiki-schema.md`).
@@ -84,7 +95,7 @@ Jede Kernaussage trägt ihren eigenen Locator: bei juristischen Aussagen eine `B
 Neuen Ordner anlegen, wenn eine Quelle keinem bestehenden Ordner sinnvoll zugeordnet werden kann (mind. 2–3 Konzepte). Dann: Hub-Datei `[Thema].md` erstellen, Ordner in `wiki-schema.md`-Themenliste, `index.md` und diese `AGENTS.md`-Liste ergänzen, in `log.md` dokumentieren. Bei Grenzfällen kurz beim Nutzer rückfragen.
 
 ### Token-Budget
-Falls das Kontext-Limit absehbar erreicht wird: Stand in `log.md` mit `[unterbrochen nach N Quellen, N ausstehend]` dokumentieren, den Nutzer informieren. Nächste Session setzt nahtlos fort.
+Falls das Kontext-Limit absehbar erreicht wird: Stand in `log.md` mit `[unterbrochen nach N Quellen, N ausstehend]` dokumentieren, den Nutzer informieren. Nicht verarbeitete Quellen erscheinen im *Bulk-Abgleich* der nächsten Session von selbst wieder.
 
 ### Wiki-Seiten-Kennzeichen
 Alle Wiki-Seiten haben `type: wiki-page` im Frontmatter. Quellenüberblick-Seiten aus dem Zotero-Import-Template (`tags: [literatur]`) sind **keine** Wiki-Seiten.
@@ -105,14 +116,15 @@ Rechtlich fundierte Aussagen werden mit einem `[!recht]`-Callout annotiert (steh
 Kanonische Normkategorie je Rang: 1 `EU-Primärrecht` · 2 `EU-Sekundärrecht — Verordnung` · 3 `EU-Richtlinie` · 4 `Verfassungsrecht` · 5 `Bundesgesetz` / `Staatsvertrag der Länder` / `Völkerrechtlicher Vertrag` · 6 `Landesgesetz` / `Landesrecht`.
 
 ### Wiki-MCP-Server
-Das Wiki lässt sich zusätzlich als lokaler MCP-Server einbinden: read-only, Kommunikation über stdio, kein Netzwerk-Port und kein Zugriff von außen. Sieben Tools:
+Das Wiki lässt sich zusätzlich als lokaler MCP-Server einbinden: read-only, Kommunikation über stdio, kein Netzwerk-Port und kein Zugriff von außen. Acht Tools:
 
 | Tool | Zweck |
 |---|---|
 | `wiki_info` | Kennzahlen und Konfiguration des Wikis |
-| `search_wiki` | Volltextsuche über alle Wiki-Seiten |
+| `search_wiki` | Volltextsuche über alle Wiki-Seiten, nach Relevanz sortiert; `total` nennt die Zahl aller Treffer |
 | `get_page` | Eine Seite mit Frontmatter und Inhalt |
 | `get_norm` | Normknoten zu einer Normreferenz |
+| `get_relations` | Typisierte Beziehungen einer Seite aus `relationen:`, in beide Richtungen |
 | `get_backlinks` | Eingehende Wikilinks einer Seite |
 | `list_unverified` | Seiten ohne `verifiziert:`-Feld |
 | `list_stale` | Seiten mit veraltetem `rechtsstand:` |

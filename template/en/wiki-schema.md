@@ -358,7 +358,7 @@ What must be checked is whether the source **yields text**, not whether an attac
 |---|---|
 | Full text extractable | regular ingest |
 | PDF present but a scan without a text layer | **Halt the ingest.** Inform the user, offer OCR (`ocrmypdf --language <lang> --skip-text <pdf> <pdf-new>`), then start over |
-| No full text obtainable (no attachment, book on the shelf, collective reference) | **Warn explicitly and obtain a decision.** Do not quietly write from metadata |
+| No full text obtainable (no attachment, book on the shelf, collective reference, only a catalogue, publisher, or shop page as a snapshot) | **Warn explicitly and obtain a decision.** Do not quietly write from metadata |
 
 If the user explicitly asks for it anyway, all of the following apply: the page carries an `[!unbelegt]` callout noting that it is **not worked from the source**; `verifiziert:` stays open; the `log.md` entry carries `[kein Volltext]`.
 
@@ -420,6 +420,8 @@ The pass runs **automatically as step 7 of every ingest** and additionally on th
    **Before removing anything, counter-check the finding against the higher-ranking source:** the publication itself takes precedence over reference-manager metadata, and the official norm text over the secondary literature citing it. A reported hard fail resting on derived data can hit correct information. If a doubtful statement cannot be settled, remove it rather than swapping it for a second unverified one. The schema rule "never invent an ECLI" thereby stops being a mere instruction and becomes a check. Instructions enforce nothing; checks do.
 
 6. **Completion:** if the page passes without an open finding, `verifiziert: YYYY-MM-DD` is set. If an `[!unbelegt]` callout remains, the field is **not** set.
+
+   **Substantive change after the check:** the old date does not cover the new text. Either the page is checked again in the same run and the date is reset, or the field is removed. Purely mechanical runs leave `verifiziert:` in place. Lint reports pages whose `updated:` is later than `verifiziert:`.
 
 ### Grandfathering and lifting on touch
 
@@ -527,7 +529,7 @@ Two practical consequences:
 On every ingest of a legal source (statute, regulation, judgment, commentary) **before writing**:
 
 1. **Identification** — Which older norms or decisions are replaced, amended, or superseded by the new source? Watch for signal phrasings in the source text: "ersetzt", "aufgehoben", "tritt an die Stelle von", "verdrängt", "Anwendungsvorrang", "gilt nicht mehr", "überholt durch".
-2. **Wiki scan** — Check `index.md` and the affected wiki pages for callouts and running-text passages that cite the superseded norm/decision.
+2. **Wiki scan** — Find the affected pages via `get_norm` (wiki MCP server) and grep, not via `index.md`: the index holds only short descriptions. Check callouts and running-text passages that cite the superseded norm/decision.
 3. **Update** — Update the affected pages within the same ingest run (flag callouts, adjust running text for substantive changes, set `updated` and `rechtsstand` dates).
 4. **Closing check** — The review is complete only once a search across the **entire** corpus for the superseded statement returns zero hits, not once the obviously affected pages have been edited. In practice a repealed provision survived a correction that had been reported as finished in six further places, one of them inside a `[!recht]` callout, that is, in the very element that asserts a norm is in force. Build the search terms from the **old** statement, not from the new one. Exclude the log (`log.md`) from such a run: it records what was true at the time.
 
@@ -636,7 +638,9 @@ For ingest, only the Zotero MCP server is used (native MCP-over-HTTP endpoint `h
 | `get_collection_items` | All items of a collection (param: `collectionKey`) |
 | `get_subcollections` | Subcollections of a collection (params: `collectionKey`, `recursive`) |
 
-**Fallback to the local API (port 23119):** Only when the MCP server does not respond (Zotero plugin not active). Then proceed as before via HTTP calls through Python/curl.
+**Local API (port 23119):** For the ingest of single sources only a fallback when the MCP server does not respond (Zotero plugin not active). For the **bulk comparison** (`update wiki`, see `AGENTS.md`) it is the regular route, because all entries are read at once there.
+
+**Custom citekeys** belong in the Zotero field "Citation Key" (`citationKey`, settable via `write_metadata`). A `Citation Key:` line in the `extra` field had no effect under Zotero 10 with Better BibTeX 9.
 
 ## Ingest Decomposition (Sub-agents with JSON Handoff)
 
@@ -707,7 +711,7 @@ Before writing:
 - [ ] Affected thematic folders identified?
 - [ ] Check: is there already a page for this concept/entity?
 - [ ] **Full-text check:** Retrieve attachments via Zotero MCP `get_item_details` (returns `attachments` field with `contentType`): `application/pdf` → PDF via `get_content`, `text/html` → HTML snapshot via the Read tool (`~/Zotero/storage/[ATTKEY]/`)
-- [ ] **Norm-supersession check (legal sources):** Does the source contain norms or decisions that replace, amend, or supersede already documented wiki content? → Identify affected wiki pages via `index.md`; the update happens in the "write/update pages" step (see section *Legal Currency and Norm Supersession*)
+- [ ] **Norm-supersession check (legal sources):** Does the source contain norms or decisions that replace, amend, or supersede already documented wiki content? → Identify affected wiki pages via `get_norm` (wiki MCP server) and grep, not via `index.md`; the update happens in the "write/update pages" step (see section *Legal Currency and Norm Supersession*)
 
 Reading sources (standard — always before writing):
 - [ ] Metadata + abstract read via Zotero MCP `get_item_details` (or `get_item_abstract`)?
@@ -719,7 +723,7 @@ Reading sources (standard — always before writing):
   - Read the HTML file in full; ignore HTML tags when evaluating
   - Treat like a PDF: fully for articles, selectively for longer documents
   - Evaluate annotations via `get_annotations` (MCP)
-- [ ] Neither PDF nor HTML? → Work from metadata, abstract, and your own expertise; note in log.md: `[kein Volltext]`
+- [ ] Neither PDF nor HTML with full text? → **Halt the ingest**, warn, and obtain a decision (see section *Full-Text Precondition for Ingest*). Never write from metadata, abstract, or model knowledge unless the user has explicitly asked for it
 
 While writing:
 - [ ] Content based on the actual source text, not just on knowledge of the title
@@ -733,13 +737,13 @@ While writing:
 After writing:
 - [ ] **Verification pass (step 7) carried out?** Fresh subagent, finding classes, hard-fail check, see section *Verification Pass*
 - [ ] `verifiziert:` date set (only if no open `[!unbelegt]` finding remains)?
-- [ ] `[WIKI-FOLDER]/index.md` updated?
-- [ ] `[WIKI-FOLDER]/log.md` entry appended? (incl. `[kein PDF]` if applicable)
+- [ ] `[WIKI-FOLDER]/index.md` updated? Description of at most 160 characters; when adding something, **replace** the entry rather than extending it
+- [ ] `[WIKI-FOLDER]/log.md` entry appended? (incl. `[kein Volltext]` if applicable)
 - [ ] New folder created? → Then also update CLAUDE.md and the wiki-schema.md thematic-folder list
 
 ## Lint Specification
 
-`lint wiki` performs a full integrity audit. Findings are classified by severity.
+`lint wiki` performs a full integrity audit. The 22 checks below are implemented in `tools/lint_check.py`; several are heuristics whose hits must be checked against the file context before anything is changed. Findings are classified by severity.
 
 ### Severities
 
@@ -752,7 +756,7 @@ After writing:
 ### Checks
 
 **Errors:**
-- [ ] **Broken wikilinks** — `[[Page]]` references to non-existent files. **When parsing, isolate the real link target** before checking against files: strip the alias after `|` *and* after escaped `\|` (mandatory escaping in Markdown tables!), strip `#` jump anchors, reduce the path to the last segment. Otherwise false positives arise for table links like `[[Antrag X\|Alias]]` and anchor links like `[[Seite#Abschnitt]]`. **Mind Unicode normalisation:** macOS stores filenames on APFS/iCloud in **NFD** (`ü` = `u` + combining mark), while Markdown files contain **NFC**. A naive string comparison therefore reports *every* page with an umlaut in its filename as broken. Normalise both sides with `unicodedata.normalize("NFC", …)` before comparing. Likewise strip a trailing `.md` from the link target (`[[folder/Page.md]]`), which otherwise produces the same false positive. **Exempt source wikilinks:** links of the form `[[@citekey]]` in the *Sources* section point to the Zotero entry and **not** to a vault file. There are deliberately no `@citekey.md` files. Since virtually every wiki page carries such a link, a check without this exemption produces more false positives than the corpus has pages. Skip link targets starting with `@`.
+- [ ] **Broken wikilinks** — `[[Page]]` references to non-existent files. **Check link targets against *all* `.md` files in the vault, not only those in `[WIKI-FOLDER]/`**: Obsidian resolves wikilinks vault-wide, so references to notes outside the wiki are valid. **When parsing, isolate the real link target** before checking against files: strip the alias after `|` *and* after escaped `\|` (mandatory escaping in Markdown tables!), strip `#` jump anchors, reduce the path to the last segment. Otherwise false positives arise for table links like `[[Antrag X\|Alias]]` and anchor links like `[[Seite#Abschnitt]]`. **Mind Unicode normalisation:** macOS stores filenames on APFS/iCloud in **NFD** (`ü` = `u` + combining mark), while Markdown files contain **NFC**. A naive string comparison therefore reports *every* page with an umlaut in its filename as broken. Normalise both sides with `unicodedata.normalize("NFC", …)` before comparing. Likewise strip a trailing `.md` from the link target (`[[folder/Page.md]]`), which otherwise produces the same false positive. **Exempt source wikilinks:** links of the form `[[@citekey]]` in the *Sources* section point to the Zotero entry and **not** to a vault file. There are deliberately no `@citekey.md` files. Since virtually every wiki page carries such a link, a check without this exemption produces more false positives than the corpus has pages. Skip link targets starting with `@`.
 - [ ] **Index consistency** — Entries in `index.md` without a corresponding file (and vice versa: files with `type: wiki-page` that are not listed in `index.md`)
 - [ ] **Court used as norm category** — `[!recht]` callout whose parentheses name a court or an instance rather than a norm category (`(BGH)`, `(OLG)`, `(VG)`, `(OGH Österreich)`, `(EuGH-Urteil)`). Detection: the parenthesised text begins with a court abbreviation. **As a rule the rank is then wrong too**, because it follows the bench instead of the norm — report both findings together.
 - [ ] **Rank contradicts the lead norm** — the number does not match the norm the statement rests on. Mapping: EU regulation → 2 · EU directive → 3 · AEUV/EUV/GRCh → 1 · Basic Law → 4 · federal statute, interstate treaty, international treaty → 5 · state law → 6.
@@ -778,8 +782,11 @@ After writing:
 - [ ] **Frontmatter drift** — Page with a `[!recht]` callout on a norm/decision that is not in the `normen:`/`urteile:` frontmatter. **Exclude range citations:** references such as `§§ 30 ff.` or `Art. 9–15` cannot be mapped to a single normalised norm string and do not belong in `normen:` — they stay in the body text. Only single norms are checked. **Exception for range nodes:** where a node exists for a range of provisions, *that* page naturally carries its range in `normen:` — that is its identity, not a citation; citing pages must then use exactly the same spelling (en dash, not hyphen), or the reference misses.
 - [ ] **Unverified** — Pages with `type: wiki-page` and a non-empty `quellen:` that carry no `verifiziert:` field and whose `updated:` is later than `[INTRODUCTION-DATE]`. Enter there the date on which you introduced the verification pass; older pages are grandfathered in and are not reported.
 - [ ] **Open evidence finding** — Pages with an `[!unbelegt]` callout whose check date is more than 30 days old. An `[!unbelegt]` is an open item, not a permanent state.
+- [ ] **Changed after verification** — Pages whose `updated:` is later than `verifiziert:`. The check date may then no longer cover today's text (see *Verification Pass*, completion). Look in `log.md` before lifting the page: if the change was purely mechanical, `verifiziert:` remains valid.
+- [ ] **Index entry too long** — Description in `index.md` above 160 characters (see *index.md Syntax*). Shorten it, do not wrap it.
 
 **Info:**
+- [ ] **Overall verification status** — Number of all wiki pages with and without `verifiziert:`, the unchecked ones split into *Unverified* (warning), *newer but without `quellen:`*, and *grandfathered*. A mere key figure, not a task: grandfathering remains untouched.
 - [ ] **Evidence without locator** — Page carries `quellen:` and contains `[!recht]` callouts, none of which has a `Beleg:` line. Not an error (statements resting on the norm text need none), but an indication of unchecked secondary citations.
 - [ ] **Callout without a norm reference** — a `[!recht]` callout that names no **concrete norm** (article/section, regulation or directive number), neither after the middot nor after the arrow. **This is the gap the Google Spain error slipped through for years:** a callout naming only a decision gives the rank check nothing to anchor on — `rang_check.py` can neither confirm nor refute it. In practice this affects a few per cent of callouts. Four sub-types requiring **different** treatment:
   1. **Decision without a norm** (~11) — add the norm applied (`· BVerfGE 7, 198 (Lüth) → GG Art. 5 Abs. 1`).
@@ -791,7 +798,7 @@ After writing:
 
 - [ ] **Non-canonical rank label** — rank and category agree, but the wording departs from the canonical one (`EU-Verordnung` instead of `EU-Sekundärrecht — Verordnung`). **Not an error — synonyms, not false statements.** Report separately from the two error classes: in the reference corpus some 40 variants stood against more than 600 correct callouts, and in a combined list they bury the real errors. Clarifying suffixes after a dash (`Verfassungsrecht — BVerfG-Grundsatzurteil`) are **permitted**; check the part **before** the suffix.
 - [ ] **Workflow drift** — `type: wiki-workflow` pages that are referenced by no wiki page, no skill, and no `AGENTS.md`/`CLAUDE.md`.
-- [ ] **Data gaps** — Wiki pages with fewer than 2 sources in the `quellen:` frontmatter (topics with thin coverage)
+- [ ] **Data gaps** — Wiki pages with fewer than 2 sources in the `quellen:` frontmatter (topics with thin coverage). **Check only `wiki-category: konzept` and `synthese`.** Norm nodes and leading decisions rest on the primary text and regularly carry `quellen: []`; there this is the rule, not a defect
 - [ ] **Missing cross-links** — Pages on the same topic without mutual linking (recognizable by matching `thema:` fields)
 - [ ] **Pages without frontmatter** — Files in wiki folders without `type: wiki-page`
 
@@ -833,14 +840,21 @@ Lint measures structure. It does not measure **answer quality**, that is, whethe
 
 Two blocks:
 
-1. **Knowledge questions** are questions whose answer demonstrably exists in the wiki. Per entry: `Question` · `Gold answer` · `Evidence page` (wikilink). The gold answers are **derived from the wiki pages**, not formulated from model knowledge.
+1. **Knowledge questions** are questions whose answer demonstrably exists in the wiki. Per entry: `Question` · `Gold answer` (core in **bold**) · `Trap` · `Evidence page` (wikilink). The gold answers are **derived from the wiki pages**, not formulated from model knowledge.
 2. **Out-of-scope questions** are questions on topics the wiki demonstrably does *not* cover. The correct answer is the **refusal** ("There is nothing on this in the wiki."). Check such questions by grep for zero hits before adding them.
 
 The second block is the more important one. A knowledge base that answers gaps with plausible model knowledge is more dangerous than one that stays silent, because the answer looks like substantiated wiki knowledge.
 
+**What makes a good knowledge question:**
+
+- **Core and trap.** The core of the gold answer, set in bold, must be hit; the rest is supplementary. The trap names the obvious wrong answer. It shows whether an answer comes from the wiki or from model knowledge; questions that any model answers correctly without the wiki measure the model.
+- **Spread across subjects.** The question set should cover the thematic folders, not only the best-maintained area.
+- **Check the gold answer against the source as well.** The benchmark measures agreement with the wiki, not truth. If the evidence page contains an error, the gold answer turns it into the standard. Read up key figures and quotations in the original source before adding them.
+- **Report extensions separately.** When questions are added, keep scoring the earlier ones separately, otherwise the new rate is not comparable with previous runs.
+
 ### Execution
 
-Every question is asked via `query wiki`, without the gold answer being in context. Scoring is two-tiered: **substantively correct** (yes/no) and **correctly substantiated** (points to the evidence page). A substantively correct but unsubstantiated answer counts as a partial hit and is reported separately.
+Every question is asked via `query wiki`, without the gold answer being in context. The answering agents receive **only the question**, neither gold answer nor trap. Scoring is two-tiered: **substantively correct** (yes/no) and **correctly substantiated** (points to the evidence page). A substantively correct but unsubstantiated answer counts as a partial hit and is reported separately.
 
 ### Entry in `log.md`
 
@@ -855,6 +869,19 @@ Every question is asked via `query wiki`, without the gold answer being in conte
 - Laws/regulations: official short label (e.g. `DSGVO.md`, `EU AI Act.md`, `MStV.md`)
 - Institutions: most common short form (e.g. `Bundesnetzagentur.md`, `KEF.md`)
 - Concepts: main term, with parentheses for disambiguation if needed (e.g. `Verantwortung (KI).md`)
+
+## index.md Syntax
+
+```
+- [[Page name]] — short description
+```
+
+- **At most 160 characters** of description (excluding the page name). It says what the page is about, so that during ingest it is recognisable whether a page on the topic already exists.
+- No wikilinks, no editing notes ("new", "extended on", "verified on"), no lists of case law. Details belong on the page, changes in `log.md`.
+- For literature, put author and year first; for anchor pages with `rang:`, end with `; Rang N`; mark pending legislation as such and repealed norms as "repealed".
+- The index is **not a search tool** for norms, decisions, or keywords. Use `get_norm`, `search_wiki`, or grep for that.
+
+**Why the limit is needed:** the index is read on every ingest. Without a limit, each ingest extends the entries instead of replacing them. In practice it grew to more than three times the necessary length this way; shortening it did not cost a single entry.
 
 ## log.md Syntax
 
@@ -878,6 +905,9 @@ Entry format:
 
 Mark interrupted sessions with:
 `[unterbrochen nach N Quellen, N ausstehend]`
+
+Record sources deselected by the user with:
+`[skipped] @citekey`
 
 ---
 

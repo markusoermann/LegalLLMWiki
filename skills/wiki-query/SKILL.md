@@ -28,11 +28,11 @@ Beantwortet Fragen aus dem LLMWiki durch strukturierte Suche in `[WIKI-ORDNER]/`
 
 ### Schritt 1 — Index lesen
 
-`[WIKI-ORDNER]/index.md` lesen. Thematisch relevante Wiki-Seiten identifizieren und vormerken.
+`[WIKI-ORDNER]/index.md` lesen. Thematisch relevante Wiki-Seiten identifizieren und vormerken. Der Index gibt nur einen Themenüberblick (Kurzbeschreibungen bis 160 Zeichen); Normen, Entscheidungen und Stichwörter findet erst Schritt 2.
 
 ### Schritt 2 — Suche
 
-**Bevorzugt, sofern der Wiki-MCP-Server verbunden ist:** `search_wiki` für die Volltextsuche, `get_norm` für Normbezüge (liefert den Normknoten plus alle Seiten, die die Norm im `normen:`-Frontmatter führen) und `get_backlinks` für die Nachbarschaft einer Seite. Diese Tools werten das Frontmatter aus, was Grep nicht kann, und liefern bei Normfragen deutlich vollständigere Treffer.
+**Bevorzugt, sofern der Wiki-MCP-Server verbunden ist:** `search_wiki` für die Volltextsuche (nach Relevanz sortiert, `total` nennt die Zahl aller Treffer), `get_norm` für Normbezüge (liefert den Normknoten plus alle Seiten, die die Norm im `normen:`-Frontmatter führen) und `get_backlinks` für die Nachbarschaft einer Seite. Diese Tools werten das Frontmatter aus, was Grep nicht kann, und liefern bei Normfragen deutlich vollständigere Treffer.
 
 **Ohne MCP-Server: Grep-Suche.**
 
@@ -131,7 +131,7 @@ Konkret:
 - Eine Quellenangabe wird **nie** rekonstruiert. Keine Seitenzahl, kein citekey, kein ECLI und keine Fundstelle,
   die nicht im Wiki steht.
 
-Diese Disziplin wird gemessen: Block B von `[BENCHMARK-ORT]/benchmark.md` enthält Fragen zu Rechtsgebieten, die das
+Diese Disziplin wird gemessen: Block 2 von `[BENCHMARK-ORT]/benchmark.md` enthält Fragen zu Rechtsgebieten, die das
 Wiki nachweislich nicht führt. Korrekte Antwort ist dort in allen Fällen die Zurückweisung (siehe Skill `wiki-verify`).
 
 ## Grenzen

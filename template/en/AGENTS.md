@@ -56,7 +56,7 @@ Your own non-wiki folders are **not** part of the wiki. `Workflows/` is an **inf
 | Command | Behavior |
 |---|---|
 | `ingest @citekey` | Fetches exactly this Zotero source (metadata, abstract, annotations) and processes it |
-| `update wiki` | Bulk ingest: reads the last date from `[WIKI-FOLDER]/log.md`, fetches all newer Zotero entries |
+| `update wiki` | Bulk ingest: lists all Zotero sources that appear neither on a wiki page nor in `[WIKI-FOLDER]/log.md` and lets the user choose (see *Bulk comparison*) |
 | `update wiki: [topic]` | Searches Zotero for this topic/tag, processes all hits |
 | `lint wiki` | Checks wiki integrity with severity classification — details in `wiki-schema.md` |
 | `query wiki: [question]` | Searches `[WIKI-FOLDER]/` (index + grep), synthesizes an answer with [[Wikilinks]], offers a synthesis page |
@@ -64,15 +64,26 @@ Your own non-wiki folders are **not** part of the wiki. `Workflows/` is an **inf
 | `bench wiki` | Runs the gold benchmark from `[BENCHMARK-LOCATION]/benchmark.md` (knowledge questions and out-of-scope questions) |
 | `workflow: [name]` | Reads the workflow page `[WIKI-FOLDER]/Workflows/Workflow - [name].md` and works through it step by step |
 
+### Bulk comparison (`update wiki`)
+
+What counts is the **comparison of citekeys, not a cut-off date**. A date taken from `log.md` also moves forward with lint and verification entries; sources that reached Zotero earlier and had not yet been processed then go unnoticed.
+
+1. Fetch all Zotero entries via the local API (`http://localhost:23119/api/users/0/items`, in pages of 100) and read the `citationKey` field. Skip attachments, notes, and annotations.
+2. Subtract every entry whose citekey appears as a **whole word** on a wiki page or in `log.md`. Partial matches do not count (`doePlatform` is not `doePlatform2024`).
+3. List the remainder, newest first: title, type, full text yes/no. With a large legacy library, name only the additions since the wiki was started and give the rest as a count.
+4. The user chooses. **No ingest without a selection.** Record deselected sources in `log.md` as `[skipped] @citekey` so that they do not come up again.
+
+Sources that `log.md` does not record by citekey (newsletters by calendar week, for instance) are not covered by this comparison. Define a separate criterion for them.
+
 ### Ingest workflow (always the same, regardless of the trigger)
 1. Read `[WIKI-FOLDER]/wiki-schema.md`
 2. Zotero MCP server (native endpoint `http://127.0.0.1:23120/mcp`): metadata + abstract via `get_item_details` (or `get_item_abstract`); full text via `get_content` (`mode: "complete"` = entire document, no `page` parameter); annotations via `get_annotations`. For `ingest @citekey`: first `search_library` with q=citekey → `itemKey`, then `get_item_details`.
-3. **Check the full-text precondition (abort criterion).** Does `get_content` actually return text? **An existing PDF attachment is not enough** — a scan without an OCR layer returns zero characters yet looks provided in the attachment list. Counter-check: `pdftotext -q <file> -`. If it is a scan: **halt the ingest** and offer OCR. If no full text is obtainable: **warn explicitly and obtain a decision**; do not quietly write from metadata (details in `wiki-schema.md`, section *Full-Text Precondition for Ingest*)
+3. **Check the full-text precondition (abort criterion).** Does `get_content` actually return text? **An existing PDF attachment is not enough** — a scan without an OCR layer returns zero characters yet looks provided in the attachment list. The same goes for an HTML snapshot that merely holds a catalogue, publisher, or shop page. Counter-check: `pdftotext -q <file> -`. If it is a scan: **halt the ingest** and offer OCR. If no full text is obtainable: **warn explicitly and obtain a decision**; do not quietly write from metadata (details in `wiki-schema.md`, section *Full-Text Precondition for Ingest*)
 4. Read `[WIKI-FOLDER]/index.md` — check existing wiki pages
 5. Identify affected concepts/entities, determine topic folders
 6. Write/update wiki pages (max. ~15 per ingest), set [[Wikilinks]] and **set locators**: a `Beleg:` line inside the `[!recht]` callout for legal statements, otherwise an inline locator `(@citekey, S. N)`
 7. **Verification pass:** a fresh subagent checks every statement against its source passage, flags unsubstantiated statements with `[!unbelegt]`, removes hard fails, and sets `verifiziert:` when the finding is clean (details in `wiki-schema.md`)
-8. Update `[WIKI-FOLDER]/index.md`
+8. Update `[WIKI-FOLDER]/index.md`: descriptions of at most 160 characters, **replace existing entries rather than extending them**
 9. Append an entry to `[WIKI-FOLDER]/log.md`
 
 For large ingests (more than 3 sources, or a single source with more than ~50 pages of full text), decompose the workflow into sub-agents with a JSON handoff instead of loading everything into one context window (section *Ingest Decomposition* in `wiki-schema.md`).
@@ -84,7 +95,7 @@ Every core statement carries its own locator: a `Beleg:` line inside the `[!rech
 Create a new folder when a source cannot be sensibly assigned to any existing folder (at least 2–3 concepts). Then: create the hub file `[topic].md`, add the folder to the topic list in `wiki-schema.md`, to `index.md`, and to this `AGENTS.md` list, and document it in `log.md`. For borderline cases, check briefly with the user.
 
 ### Token budget
-If the context limit is foreseeably about to be reached: document the state in `log.md` with `[interrupted after N sources, N pending]` and inform the user. The next session resumes seamlessly.
+If the context limit is foreseeably about to be reached: document the state in `log.md` with `[interrupted after N sources, N pending]` and inform the user. Unprocessed sources reappear by themselves in the *bulk comparison* of the next session.
 
 ### Wiki page marker
 All wiki pages have `type: wiki-page` in the frontmatter. Source-overview pages from the Zotero import template (`tags: [literatur]`) are **not** wiki pages.
@@ -105,14 +116,15 @@ Legally grounded statements are annotated with a `[!recht]` callout (placed *bel
 Canonical norm category per rank: 1 `EU-Primärrecht` · 2 `EU-Sekundärrecht — Verordnung` · 3 `EU-Richtlinie` · 4 `Verfassungsrecht` · 5 `Bundesgesetz` / `Staatsvertrag der Länder` / `Völkerrechtlicher Vertrag` · 6 `Landesgesetz` / `Landesrecht`.
 
 ### Wiki MCP server
-The wiki can additionally be exposed as a local MCP server: read-only, communication over stdio, no network port and no outside access. Seven tools:
+The wiki can additionally be exposed as a local MCP server: read-only, communication over stdio, no network port and no outside access. Eight tools:
 
 | Tool | Purpose |
 |---|---|
 | `wiki_info` | Key figures and configuration of the wiki |
-| `search_wiki` | Full-text search across all wiki pages |
+| `search_wiki` | Full-text search across all wiki pages, sorted by relevance; `total` gives the number of all hits |
 | `get_page` | A single page with frontmatter and content |
 | `get_norm` | Norm node for a norm reference |
+| `get_relations` | Typed relations of a page from `relationen:`, in both directions |
 | `get_backlinks` | Incoming wikilinks of a page |
 | `list_unverified` | Pages without a `verifiziert:` field |
 | `list_stale` | Pages with an outdated `rechtsstand:` |

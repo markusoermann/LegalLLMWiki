@@ -5,7 +5,7 @@ updated: 2026-06-17
 
 # Wiki Index
 
-*This index is updated by the agent on every ingest. Entries use the format: `[[Page name]] — one-liner`*
+*This index is updated by the agent on every ingest. Entries use the format: `[[Page name]] — short description` (at most 160 characters, no editing notes). Rules in `wiki-schema.md`, section "index.md Syntax".*
 
 ---
 

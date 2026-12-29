@@ -137,7 +137,7 @@ Ablage der JSONs in `/tmp/wiki-ingest/<citekey>/`, bewusst außerhalb des Vaults
 
 `lint wiki` misst Struktur, nicht Antwortqualität. Ohne Messung lässt sich nicht feststellen, ob eine Schema-Änderung überhaupt etwas verbessert hat. Datei: `[BENCHMARK-ORT]/benchmark.md`, also **außerhalb** des Wiki-Ordners, damit die antwortenden Agenten die Goldantworten nicht per Grep finden, Trigger `bench wiki`, Kadenz nach je 10 Ingests gemeinsam mit `lint wiki`.
 
-1. **Wissensfragen:** Fragen, deren Antwort im Wiki nachweislich steht. Je Eintrag `Frage` · `Goldantwort` · `Belegseite` (Wikilink). Die Goldantworten werden aus den Wiki-Seiten abgeleitet, nicht aus dem Modellwissen formuliert.
+1. **Wissensfragen:** Fragen, deren Antwort im Wiki nachweislich steht. Je Eintrag `Frage` · `Goldantwort` (Kern fett) · `Falle` (naheliegende falsche Antwort) · `Belegseite` (Wikilink). Die Goldantworten werden aus den Wiki-Seiten abgeleitet, nicht aus dem Modellwissen formuliert.
 2. **Out-of-Scope-Fragen:** Fragen zu Themen, die das Wiki nachweislich nicht führt. Korrekt ist hier die **Zurückweisung** („Dazu steht nichts im Wiki.").
 
 **Der zweite Block ist der wichtigere.** Eine Wissensbasis, die Lücken mit plausiblem Modellwissen füllt, ist gefährlicher als eine, die schweigt, weil die erfundene Antwort wie belegtes Wiki-Wissen aussieht.
@@ -147,6 +147,8 @@ Jede Frage wird über `query wiki` gestellt, ohne dass die Goldantwort im Kontex
 ```
 - **Bench** — Wissen 13/15 korrekt (11 belegt), Out-of-Scope 5/5 zurückgewiesen
 ```
+
+Der Benchmark misst **Übereinstimmung mit dem Wiki, nicht Wahrheit**. Steht auf der Belegseite ein Fehler, wird er mit der Goldantwort zum Maßstab. Zentrale Zahlen und Zitate gehören deshalb vor der Aufnahme an der Originalquelle geprüft. Kommen später Fragen hinzu, sind die bisherigen gesondert auszuweisen, sonst ist die Quote mit früheren Läufen nicht vergleichbar.
 
 ## Herkunft des Verfahrens
 

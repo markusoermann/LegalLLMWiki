@@ -5,7 +5,7 @@ updated: 2026-06-17
 
 # Wiki Index
 
-*Dieser Index wird vom Agenten bei jedem Ingest aktualisiert. Einträge haben das Format: `[[Seitenname]] — Einzeiler`*
+*Dieser Index wird vom Agenten bei jedem Ingest aktualisiert. Einträge haben das Format: `[[Seitenname]] — Kurzbeschreibung` (höchstens 160 Zeichen, keine Bearbeitungsvermerke). Regeln in `wiki-schema.md`, Abschnitt „index.md Syntax“.*
 
 ---
 

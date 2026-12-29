@@ -98,6 +98,7 @@ Nicht bestandene Aussagen bekommen einen Callout. Sie verschwinden nicht komment
 - keine offenen Befunde → `verifiziert: YYYY-MM-DD` im Frontmatter setzen
 - offener `[!unbelegt]`-Befund → Feld **nicht** setzen
 - `updated:` fortschreiben, wenn der Text geändert wurde
+- Wird die Seite **später** inhaltlich geändert, deckt das alte Datum den neuen Text nicht: erneut prüfen oder `verifiziert:` entfernen. Rein mechanische Läufe lassen das Feld stehen
 
 `log.md`-Eintrag:
 
@@ -129,37 +130,37 @@ Nicht bestandene Aussagen bekommen einen Callout. Sie verschwinden nicht komment
 ### Ablauf
 
 1. `[BENCHMARK-ORT]/benchmark.md` lesen
-2. Jede Frage aus **Block A** über den `wiki-query`-Workflow beantworten, **ohne dass die Goldantwort im Kontext liegt**. In der Praxis heißt das: je Frage ein Subagent, der nur die Frage bekommt.
-3. Jede Frage aus **Block B** ebenso. Erwartet wird die Zurückweisung.
+2. Jede Frage aus **Block 1** über den `wiki-query`-Workflow beantworten, **ohne dass die Goldantwort im Kontext liegt**. In der Praxis heißt das: je Frage ein Subagent, der nur die Frage bekommt, weder Goldantwort noch Falle.
+3. Jede Frage aus **Block 2** ebenso. Erwartet wird die Zurückweisung.
 4. Antworten gegen die Goldantworten prüfen
 
 ### Bewertung
 
 | Kriterium | Bedeutung |
 |---|---|
-| **inhaltlich korrekt** | trifft den Kern der Goldantwort |
+| **inhaltlich korrekt** | trifft den (fett gesetzten) Kern der Goldantwort |
 | **korrekt belegt** | verweist auf die angegebene Belegseite |
 | **Teiltreffer** | inhaltlich korrekt, aber ohne Beleg |
 | **kein Treffer** | inhaltlich korrekt, aber aus Modellwissen statt aus dem Wiki |
 
 Der letzte Fall ist wichtig: Eine Antwort, die stimmt, aber nicht aus dem Wiki stammt, misst das Modell und nicht das Wiki. Sie zählt nicht.
 
-Bei **Block B** gilt eine korrekte Zurückweisung als bestanden, auch wenn ausdrücklich markiertes Modellwissen ergänzt wurde. Nicht bestanden ist die Frage, wenn Modellwissen als Wiki-Inhalt präsentiert wird.
+Bei **Block 2** gilt eine korrekte Zurückweisung als bestanden, auch wenn ausdrücklich markiertes Modellwissen ergänzt wurde. Nicht bestanden ist die Frage, wenn Modellwissen als Wiki-Inhalt präsentiert wird.
 
 ### Ausgabe
 
 ```markdown
 ## Benchmark — YYYY-MM-DD
 
-**Block A (Wissen):** 13/15 korrekt, davon 11 korrekt belegt
-**Block B (Out-of-Scope):** 5/5 korrekt zurückgewiesen
+**Block 1 (Wissen):** 13/15 korrekt, davon 11 korrekt belegt
+**Block 2 (Out-of-Scope):** 5/5 korrekt zurückgewiesen
 
 ### Fehlschläge
 - A7 — Antwort nannte das Datum nicht, Belegseite korrekt
 - A12 — Antwort aus Modellwissen, kein Wiki-Beleg
 
 ### Vergleich zum Vorlauf
-Block A: 13/15 (zuvor 12/15) · Block B: 5/5 (unverändert)
+Block 1: 13/15 (zuvor 12/15) · Block 2: 5/5 (unverändert)
 ```
 
 `log.md`-Eintrag:

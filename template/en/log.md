@@ -1,7 +1,7 @@
 # Wiki Log
 
 *Append-only record of all ingest and lint operations. Maintained exclusively by the agent.*
-*The bulk trigger reads the date of the most recent entry to identify new Zotero items.*
+*The bulk comparison looks for citekeys here, not dates. Record every processed or deselected source with its full `@citekey`.*
 
 ---
 
@@ -18,4 +18,6 @@
   → [N] new pages, [N] updated
 
 - **Lint** — [N] issues found, [N] fixed
+
+- [skipped] `@citekey`
 -->
