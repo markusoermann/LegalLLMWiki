@@ -471,7 +471,7 @@ Controlled vocabulary:
 
 Example:
 
-> Der DSA **verdrängt** [[NetzDG]] §§ 2, 3 (seit 17.02.2024); der Gesetzgeber **hebt** die §§ 2 bis 3f mit Wirkung zum 14.05.2024 **auf**; das österr. KoPl-G-Analogon ist europarechtswidrig laut [[EuGH C-376-22 (KoPl-G)]].
+> Der DSA **verdrängt** [[NetzDG]] §§ 2, 3 (seit 17.02.2024); der Gesetzgeber **hebt** die §§ 2 bis 3f mit Wirkung zum 14.05.2024 **auf**; [[EuGH C-376-22 (KoPl-G)]] **konkretisiert** Art. 3 Abs. 4 [[E-Commerce-Richtlinie]] und entscheidet nicht über die Vereinbarkeit des österreichischen KoPl-G mit Unionsrecht.
 
 ## Legal Currency and Norm Supersession
 
