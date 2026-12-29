@@ -29,10 +29,12 @@ kennen - sie sind der eigentliche Inhalt dieses Skripts.
 Aufruf:  python3 rang_check.py [WIKI-ROOT]
 Voraussetzung: keine. Laeuft offline auf den Markdown-Dateien.
 """
-import os, re, sys, collections
+import os, re, sys, collections, unicodedata
 
 WIKI = sys.argv[1] if len(sys.argv) > 1 else "/PFAD/ZU/DEINEM/VAULT/[WIKI-ORDNER]"
-EXCLUDE = {"Persönlich", "Werkzeuge"}
+EXCLUDE = {"Persönlich", "Werkzeuge"}  # Nicht-Wiki-Ordner, anpassen
+# macOS/iCloud legt Ordnernamen teils in NFD ab; ohne NFC greift der Ausschluss nicht.
+N = lambda s: unicodedata.normalize("NFC", s)
 SKIP_FILES = {"wiki-schema.md", "log.md"}   # Schema und Protokoll zitieren Callouts, tragen aber keine
 
 CALLOUT = re.compile(r"⚖️ Rang (\d) \(([^)]*)\)([^\n]*)")
@@ -130,7 +132,7 @@ def ist_kanonisch(rang, kategorie):
 
 def seiten(wurzel):
     for pfad, dirs, dateien in os.walk(wurzel):
-        dirs[:] = [d for d in dirs if d not in EXCLUDE and not d.startswith(".")]
+        dirs[:] = [d for d in dirs if N(d) not in EXCLUDE and not d.startswith(".")]
         for name in dateien:
             if not name.endswith(".md") or name in SKIP_FILES:
                 continue
@@ -206,11 +208,13 @@ def ecli_datum(ecli_jahr, praefix, ziffern):
 
 def main():
     if not os.path.isdir(WIKI):
-        sys.exit("Wiki-Ordner nicht gefunden: %s\nAufruf: python3 rang_check.py [WIKI-ROOT]" % WIKI)
+        print("ABBRUCH: Wiki-Ordner nicht gefunden: %s\nAufruf: python3 rang_check.py [WIKI-ROOT]" % WIKI, file=sys.stderr)
+        sys.exit(2)
 
     a, b, c, d, e = [], [], collections.Counter(), [], []
-    gesamt = 0
+    gesamt = n_seiten = 0
     for rel, text in seiten(WIKI):
+        n_seiten += 1
         zeilen = text.split("\n")
         for nr, zeile in enumerate(zeilen, 1):
             m = CALLOUT.search(zeile)
@@ -246,6 +250,10 @@ def main():
                               "%s.%s.%s" % (soll[2], soll[1], soll[0]), me.group(0)))
             if not ist_kanonisch(rang, kat):
                 c[(rang, kat)] += 1
+
+    if not n_seiten:
+        print("ABBRUCH: 0 Wiki-Seiten unter %s gefunden. Pfad pruefen; das ist KEIN fehlerfreies Ergebnis." % WIKI, file=sys.stderr)
+        sys.exit(2)
 
     print("=" * 78)
     print("RANGPRUEFUNG  %d [!recht]-Callouts in %s" % (gesamt, WIKI))

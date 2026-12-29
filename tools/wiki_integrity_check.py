@@ -18,11 +18,12 @@ Prueft ohne LLM, rein datenbasiert:
 Aufruf:  python3 wiki_integrity_check.py [WIKI-ROOT]
 Voraussetzung: Zotero laeuft, lokale API auf Port 23119 erreichbar.
 """
-import os, re, io, sys, json, subprocess, urllib.request, collections, unicodedata
+import os, re, io, sys, json, html, subprocess, concurrent.futures, urllib.request, collections, unicodedata
 
 WIKI = sys.argv[1] if len(sys.argv) > 1 else "/PFAD/ZU/DEINEM/VAULT/[WIKI-ORDNER]"
-EXCLUDE = {"Persönlich", "Werkzeuge"}
+EXCLUDE = {"Persönlich", "Werkzeuge"}  # Nicht-Wiki-Ordner, anpassen
 API = "http://localhost:23119/api/users/0/items"
+# macOS/iCloud legt Ordnernamen teils in NFD ab; ohne NFC greift der Ausschluss nicht.
 N = lambda s: unicodedata.normalize("NFC", s)
 
 # ---------------------------------------------------------------- Zotero laden
@@ -57,15 +58,35 @@ def load_zotero():
 
 STORAGE = os.path.expanduser("~/Zotero/storage")
 
-def textlage(att):
-    """('text'|'scan'|'kein') fuer die Attachment-Liste einer Quelle.
+# HTML-Anhaenge von Literatur koennen blosse Katalog-, Verlags- oder Shopseiten sein.
+# Unter dieser Wortzahl zaehlen sie nicht als Volltext. Katalogseiten liegen im Betrieb
+# deutlich darunter, echte Aufsaetze deutlich darueber.
+# Webseiten und Urteile sind ausgenommen, weil sie zu Recht kurz sein koennen.
+LITERATUR = {"book", "bookSection", "journalArticle", "conferencePaper", "report",
+             "thesis", "preprint", "manuscript"}
+MIN_WOERTER_HTML = 1000
+
+def html_woerter(pfad):
+    t = io.open(pfad, encoding="utf-8", errors="replace").read()
+    t = re.sub(r"<(script|style|svg|nav|footer|header)\b.*?</\1>", " ", t, flags=re.S | re.I)
+    return len(html.unescape(re.sub(r"<[^>]+>", " ", t)).split())
+
+def textlage(att, item_type=""):
+    """('text'|'scan'|'katalog'|'kein') fuer die Attachment-Liste einer Quelle.
 
     'scan' = PDF vorhanden, aber pdftotext liefert praktisch nichts. Genau diese
     Klasse war vorher unsichtbar. Ohne lokalen Zotero-Speicher faellt die Pruefung
     auf die alte Attachment-Heuristik zurueck, statt falsche Befunde zu erzeugen."""
-    hat_pdf = False
+    hat_pdf = katalog = False
     for ct, akey, fname in att:
         if "html" in ct:
+            if not fname:
+                continue               # blosser Weblink ohne gespeicherte Datei
+            p = os.path.join(STORAGE, akey, fname or "")
+            if (item_type in LITERATUR and akey and fname and os.path.exists(p)
+                    and html_woerter(p) < MIN_WOERTER_HTML):
+                katalog = True
+                continue
             return "text"
         if "pdf" not in ct:
             continue
@@ -80,7 +101,7 @@ def textlage(att):
                 return "text"
         except Exception:
             return "text"          # pdftotext fehlt: nicht schlechter melden als frueher
-    return "scan" if hat_pdf else "kein"
+    return "scan" if hat_pdf else "katalog" if katalog else "kein"
 
 # ---------------------------------------------------------------- Wiki lesen
 # Gerichtskuerzel duerfen gemischte Schreibweise haben (BVerfG, BVerwG, BSG).
@@ -90,7 +111,7 @@ ECLI_RE = re.compile(r'ECLI:[A-Z]{2}:[A-Za-z0-9]{1,7}:\d{4}:[A-Za-z0-9.\-]+$')
 def scan_wiki():
     pages = []
     for dp, dn, fn in os.walk(WIKI):
-        dn[:] = [d for d in dn if not d.startswith(".") and d not in EXCLUDE]
+        dn[:] = [d for d in dn if not d.startswith(".") and N(d) not in EXCLUDE]
         for f in fn:
             if not f.endswith(".md"):
                 continue
@@ -121,6 +142,9 @@ def main():
     zot = load_zotero()
     print("  %d Items mit citationKey\n" % len(zot))
     pages = scan_wiki()
+    if not pages:
+        print("ABBRUCH: 0 Wiki-Seiten unter %s gefunden. Pfad pruefen; das ist KEIN fehlerfreies Ergebnis." % WIKI, file=sys.stderr)
+        sys.exit(2)
     print("Wiki: %d Seiten mit type: wiki-page\n" % len(pages))
 
     # --- A + B
@@ -128,16 +152,22 @@ def main():
     for pg in pages:
         for k in pg["keys"]:
             use[k].append(pg["rel"])
-    missing, nofull, scans, ok = [], [], [], 0
+    missing, nofull, scans, katalog, ok = [], [], [], [], 0
+    bekannt = [k for k in use if k in zot]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        lagen = dict(zip(bekannt, pool.map(
+            lambda k: textlage(zot[k]["att"], zot[k]["itemType"]), bekannt)))
     for k, where in sorted(use.items(), key=lambda x: -len(x[1])):
         if k not in zot:
             missing.append((k, where))
             continue
-        lage = textlage(zot[k]["att"])
+        lage = lagen[k]
         if lage == "text":
             ok += 1
         elif lage == "scan":
             scans.append((k, where, zot[k]["title"][:60]))
+        elif lage == "katalog":
+            katalog.append((k, where, zot[k]["title"][:60]))
         else:
             nofull.append((k, where, zot[k]["title"][:60]))
 
@@ -176,14 +206,18 @@ def main():
     print("\n" + "=" * 72)
     print("B  Volltextlage der aufgeloesten Quellen")
     print("=" * 72)
-    print("  %d mit extrahierbarem Volltext · %d Scan ohne Textebene · %d ohne Attachment"
-          % (ok, len(scans), len(nofull)))
-    print("  (beide letzten Klassen = Belegpruefung nicht moeglich, Befund 'nicht pruefbar')")
+    print("  %d mit extrahierbarem Volltext · %d Scan ohne Textebene · %d nur Katalogseite · %d ohne Attachment"
+          % (ok, len(scans), len(katalog), len(nofull)))
+    print("  (die drei letzten Klassen = Belegpruefung nicht moeglich, Befund 'nicht pruefbar')")
     if scans:
         print("\n  SCAN OHNE TEXTEBENE — mit OCR behebbar:")
         for k, where, title in scans:
             print("  ▣ @%-42s %d Seiten  %s" % (k, len(where), title))
         print("     Behebung: ocrmypdf --language deu --skip-text <pdf> <pdf-neu>")
+    if katalog:
+        print("\n  NUR KATALOG-/SHOPSEITE (HTML unter %d Woertern) — zaehlt nicht als Volltext:" % MIN_WOERTER_HTML)
+        for k, where, title in katalog:
+            print("  ◇ @%-42s %d Seiten  %s" % (k, len(where), title))
     if nofull:
         print("\n  OHNE ATTACHMENT — nicht maschinell behebbar:")
     for k, where, title in nofull[:15]:

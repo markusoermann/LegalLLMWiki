@@ -10,17 +10,20 @@ G  Anker-Seiten ohne resource: bzw. Leitentscheidungen ohne ecli:
 HTTP 000 bedeutet: aus dieser Umgebung nicht erreichbar. Das ist KEIN Befund
 ueber die URI, sondern ueber die Netzwerklage, und wird gesondert ausgewiesen.
 """
-import os, re, io, sys, ssl, datetime, urllib.request, urllib.error
+import os, re, io, sys, ssl, datetime, unicodedata, urllib.request, urllib.error
 import concurrent.futures as cf
 
 WIKI = sys.argv[1] if len(sys.argv) > 1 else "/PFAD/ZU/DEINEM/VAULT/[WIKI-ORDNER]"
+EXCLUDE = {"Persönlich", "Werkzeuge"}  # Nicht-Wiki-Ordner, anpassen
+# macOS/iCloud legt Ordnernamen teils in NFD ab; ohne NFC greift der Ausschluss nicht.
+N = lambda s: unicodedata.normalize("NFC", s)
 HEUTE = datetime.date(2026, 9, 24)
 CTX = ssl.create_default_context(); CTX.check_hostname = False; CTX.verify_mode = ssl.CERT_NONE
 
 def anker():
     out = []
     for dp, dn, fn in os.walk(WIKI):
-        dn[:] = [d for d in dn if not d.startswith(".") and d not in ("Persönlich", "Werkzeuge")]
+        dn[:] = [d for d in dn if not d.startswith(".") and N(d) not in EXCLUDE]
         for f in fn:
             if not f.endswith(".md"): continue
             p = os.path.join(dp, f); t = io.open(p, encoding="utf-8").read()
@@ -49,6 +52,9 @@ def hole(url):
 
 def main():
     ks = anker()
+    if not ks:
+        print("ABBRUCH: 0 Anker-Seiten unter %s gefunden. Pfad pruefen; das ist KEIN fehlerfreies Ergebnis." % WIKI, file=sys.stderr)
+        sys.exit(2)
     mit = [k for k in ks if k["res"]]
     print("Anker-Seiten: %d · davon mit resource: %d\n" % (len(ks), len(mit)))
     print("=" * 74); print("E  resource:-URIs aufloesen"); print("=" * 74)

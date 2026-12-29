@@ -14,6 +14,7 @@ machine-readable one exists, and comparison of the time axis where it does not.
 
 | Tool | Checks | Network |
 |---|---|---|
+| `lint_check.py` | structure according to the lint specification in `wiki-schema.md` (22 checks): dead links, index, ranks, missing nodes, verification status, drift | **no** |
 | `wiki_integrity_check.py` | citekeys against Zotero, **actually extractable** full text, ECLI syntax, norms without a node | local Zotero API |
 | `knoten_check.py` | `resource:` URIs resolvable, age of `rechtsstand:`, missing anchor fields | yes |
 | `normtext_check.py` | norm nodes against the official consolidated text: repeal, version marker | yes |
@@ -23,6 +24,7 @@ machine-readable one exists, and comparison of the time axis where it does not.
 ## Invocation
 
 ```bash
+python3 tools/lint_check.py           /path/to/vault/WIKI-FOLDER --seit=2026-01-01
 python3 tools/wiki_integrity_check.py /path/to/vault/WIKI-FOLDER
 python3 tools/knoten_check.py         /path/to/vault/WIKI-FOLDER
 python3 tools/normtext_check.py       /path/to/vault/WIKI-FOLDER
@@ -30,6 +32,13 @@ python3 tools/staffelung_check.py     /path/to/vault/WIKI-FOLDER
 python3 tools/staffelung_check.py     /path/to/vault/WIKI-FOLDER --datum=2027-08-02
 python3 tools/rang_check.py           /path/to/vault/WIKI-FOLDER
 ```
+
+`lint_check.py` runs offline. `--seit` is the date on which the verification pass was
+introduced; older pages are grandfathered in. Link targets are checked against the whole
+vault (default: the folder above the wiki folder, otherwise passed as a second argument).
+The rank check overlaps with `rang_check.py`; the comparison of date and ECLI exists only
+there. Several checks are heuristics: check hits against the file context before changing
+anything. The output is in German.
 
 `wiki_integrity_check.py` requires a running Zotero with the local API on port 23119.
 `knoten_check.py` and `normtext_check.py` need network access. `staffelung_check.py`
@@ -290,7 +299,7 @@ reconstructing one later.
 
 ## Lessons from running them
 
-Six points that save time when rebuilding this:
+Nine points that save time when rebuilding this:
 
 1. **Every finding needs a control before it leads to an action.** On first use every
    tool produced false alarms: an ECLI pattern that allowed only capitals for court
@@ -325,6 +334,19 @@ Six points that save time when rebuilding this:
    calendar: it takes `date.today()`, otherwise it would never notice a stage being
    passed. Before adopting it, run it with `--datum` set beyond the next stage — a check
    that never fires looks exactly like one that works.
+7. **Normalise folder names before comparing.** macOS and iCloud partly store umlauts
+   decomposed (NFD: `o` + diaeresis), while the script contains `ö` as one character
+   (NFC). They look the same and are not equal. `"Persönlich" in EXCLUDE` can
+   therefore fail, and the excluded folder is checked along unnoticed. All scripts
+   compare in NFC.
+8. **Zero pages is not a clean result.** A wrong path yields zero pages, zero pages yield
+   zero errors, and that looks like a flawless wiki. All scripts abort with exit code 2
+   in this case.
+9. **An HTML snapshot is not yet full text.** The counterpart to point 5: for books and
+   articles the browser connector sometimes saves only the catalogue, publisher, or shop page.
+   `wiki_integrity_check.py` therefore reports HTML attachments of literature entries
+   below 1,000 words as a class of their own. Bare web links without a stored file do not
+   count at all. Web pages and judgments are exempt, because they may rightly be short.
 
 ## What they cannot do
 

@@ -25,10 +25,12 @@ zusaetzliche Abfrage an.
 
 Aufruf:  python3 normtext_check.py [WIKI-ROOT]
 """
-import os, re, io, sys, ssl, html, urllib.request, urllib.error
+import os, re, io, sys, ssl, html, unicodedata, urllib.request, urllib.error
 
 WIKI = sys.argv[1] if len(sys.argv) > 1 else "/PFAD/ZU/DEINEM/VAULT/[WIKI-ORDNER]"
-EXCLUDE = set()  # Nicht-Wiki-Ordner eintragen, z.B. {"Persoenlich", "Werkzeuge"}
+EXCLUDE = {"Persönlich", "Werkzeuge"}  # Nicht-Wiki-Ordner, anpassen
+# macOS/iCloud legt Ordnernamen teils in NFD ab; ohne NFC greift der Ausschluss nicht.
+N = lambda s: unicodedata.normalize("NFC", s)
 BASIS = "https://www.gesetze-im-internet.de"
 CTX = ssl.create_default_context(); CTX.check_hostname = False; CTX.verify_mode = ssl.CERT_NONE
 
@@ -87,7 +89,7 @@ def im_bereich(nr, von, bis):
 def knoten():
     out = []
     for dp, dn, fn in os.walk(WIKI):
-        dn[:] = [d for d in dn if not d.startswith(".") and d not in EXCLUDE]
+        dn[:] = [d for d in dn if not d.startswith(".") and N(d) not in EXCLUDE]
         for f in fn:
             if not f.endswith(".md"): continue
             p = os.path.join(dp, f); t = io.open(p, encoding="utf-8").read()
@@ -104,6 +106,9 @@ def knoten():
 
 def main():
     ks = sorted(knoten(), key=lambda k: (k["gesetz"], k["nr"]))
+    if not ks:
+        print("ABBRUCH: 0 pruefbare Normknoten unter %s gefunden. Pfad pruefen; das ist KEIN fehlerfreies Ergebnis." % WIKI, file=sys.stderr)
+        sys.exit(2)
     print("Normtext-Abgleich gegen %s" % BASIS)
     print("Pruefbare Normknoten: %d\n" % len(ks))
     res = []

@@ -14,6 +14,7 @@ maschinenlesbare gibt, und der Abgleich der Zeitachse, wo es sie nicht gibt.
 
 | Werkzeug | Prüft | Netz |
 |---|---|---|
+| `lint_check.py` | Struktur nach der Lint-Spezifikation in `wiki-schema.md` (22 Checks): tote Links, Index, Ränge, Knotenbedarf, Prüfstand, Drift | **nein** |
 | `wiki_integrity_check.py` | citekeys gegen Zotero, **tatsächlich extrahierbarer** Volltext, ECLI-Syntax, Normen ohne Knoten | lokale Zotero-API |
 | `knoten_check.py` | `resource:`-URIs auflösbar, Alter des `rechtsstand:`, fehlende Anker-Felder | ja |
 | `normtext_check.py` | Normknoten gegen die amtliche konsolidierte Fassung: Wegfall, Fassungsangabe | ja |
@@ -23,6 +24,7 @@ maschinenlesbare gibt, und der Abgleich der Zeitachse, wo es sie nicht gibt.
 ## Aufruf
 
 ```bash
+python3 tools/lint_check.py           /pfad/zum/vault/WIKI-ORDNER --seit=2026-01-01
 python3 tools/wiki_integrity_check.py /pfad/zum/vault/WIKI-ORDNER
 python3 tools/knoten_check.py         /pfad/zum/vault/WIKI-ORDNER
 python3 tools/normtext_check.py       /pfad/zum/vault/WIKI-ORDNER
@@ -30,6 +32,13 @@ python3 tools/staffelung_check.py     /pfad/zum/vault/WIKI-ORDNER
 python3 tools/staffelung_check.py     /pfad/zum/vault/WIKI-ORDNER --datum=2027-08-02
 python3 tools/rang_check.py           /pfad/zum/vault/WIKI-ORDNER
 ```
+
+`lint_check.py` läuft offline. `--seit` ist das Datum, an dem der Verifikations-Pass
+eingeführt wurde; ältere Seiten stehen unter Bestandsschutz. Linkziele werden gegen den
+ganzen Vault geprüft (Standard: der Ordner über dem Wiki-Ordner, sonst als zweites
+Argument). Die Rangprüfung überschneidet sich mit `rang_check.py`; der Abgleich von Datum
+und ECLI steckt nur dort. Mehrere Checks sind Heuristiken: Treffer vor jeder Änderung am
+Dateikontext prüfen.
 
 `wiki_integrity_check.py` setzt ein laufendes Zotero mit lokaler API auf Port 23119
 voraus. `knoten_check.py` und `normtext_check.py` brauchen Netzzugang.
@@ -254,7 +263,7 @@ es später zu rekonstruieren.
 
 ## Anpassung an die eigene Lage
 
-- **`EXCLUDE`** in allen vieren: Ordner innerhalb des Wiki-Ordners, die nicht zum Wiki gehören.
+- **`EXCLUDE`** in allen Skripten: Ordner innerhalb des Wiki-Ordners, die nicht zum Wiki gehören.
 - **`GESETZE`** in `normtext_check.py`: Zuordnung von Gesetzeskürzeln zu Portal-Slugs.
   Die mitgelieferte Tabelle gilt für deutsches Bundesrecht auf `gesetze-im-internet.de`.
   EU-Recht, Staatsverträge und Konventionsrecht liegen dort nicht und werden übersprungen.
@@ -268,7 +277,7 @@ es später zu rekonstruieren.
 
 ## Erfahrungen aus dem Betrieb
 
-Sechs Punkte, die beim Nachbau Zeit sparen:
+Neun Punkte, die beim Nachbau Zeit sparen:
 
 1. **Jeder Befund braucht eine Gegenprobe, bevor er zu einer Handlung führt.** Beim
    ersten Einsatz produzierte jedes Werkzeug Fehlalarme: ein ECLI-Muster, das für
@@ -307,6 +316,19 @@ Sechs Punkte, die beim Nachbau Zeit sparen:
    nie. Vor der Übernahme empfiehlt sich ein Lauf mit `--datum` auf ein Datum jenseits der
    nächsten Stufe — ein Prüfwerkzeug, das nie auslöst, sieht von einem funktionierenden
    nicht zu unterscheiden aus.
+7. **Ordnernamen vor dem Vergleich normalisieren.** macOS und iCloud legen Umlaute teils
+   zerlegt ab (NFD: `o` + Trema), im Skript steht `ö` als ein Zeichen (NFC). Beide sehen
+   gleich aus und sind ungleich. `"Persönlich" in EXCLUDE` kann deshalb
+   fehlschlagen, und der ausgeschlossene Ordner wird unbemerkt mitgeprüft. Alle Skripte
+   vergleichen in NFC.
+8. **Null Seiten sind kein sauberer Befund.** Ein falscher Pfad führt zu null Seiten, null
+   Seiten führen zu null Fehlern, und das sieht aus wie ein fehlerfreies Wiki. Alle
+   Skripte brechen in diesem Fall mit Exit-Code 2 ab.
+9. **Ein HTML-Snapshot ist noch kein Volltext.** Das Gegenstück zu Punkt 5: Bei Büchern
+   und Aufsätzen speichert der Browser-Connector mitunter nur die Katalog-, Verlags- oder
+   Shopseite. `wiki_integrity_check.py` führt HTML-Anhänge von Literatureinträgen unter
+   1.000 Wörtern deshalb als eigene Klasse. Bloße Weblinks ohne gespeicherte Datei zählen
+   gar nicht. Webseiten und Urteile sind ausgenommen, weil sie zu Recht kurz sein können.
 
 ## Was sie nicht können
 

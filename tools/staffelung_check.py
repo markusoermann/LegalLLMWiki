@@ -43,9 +43,11 @@ waere sinnlos -- er wuerde das Ueberschreiten einer Stufe nie bemerken.
 
 Aufruf:  python3 staffelung_check.py [WIKI-ROOT] [--datum YYYY-MM-DD]
 """
-import os, re, io, sys, datetime, collections
+import os, re, io, sys, datetime, collections, unicodedata
 
-EXCLUDE = {"Persönlich", "Werkzeuge"}
+EXCLUDE = {"Persönlich", "Werkzeuge"}  # Nicht-Wiki-Ordner, anpassen
+# macOS/iCloud legt Ordnernamen teils in NFD ab; ohne NFC greift der Ausschluss nicht.
+N = lambda s: unicodedata.normalize("NFC", s)
 
 # Formulierungen, mit denen eine Seite kenntlich macht, dass sie kuenftiges Recht
 # beschreibt. Bewusst weit gefasst: ein Fehlalarm kostet einen Blick, ein
@@ -77,7 +79,7 @@ def anker(wiki):
     """Ankerseiten = Wiki-Seiten mit rang: im Frontmatter."""
     out = []
     for dp, dn, fn in os.walk(wiki):
-        dn[:] = [d for d in dn if not d.startswith(".") and d not in EXCLUDE]
+        dn[:] = [d for d in dn if not d.startswith(".") and N(d) not in EXCLUDE]
         for f in fn:
             if not f.endswith(".md"):
                 continue
@@ -114,6 +116,9 @@ def main():
     wiki = args[0] if args else "/PFAD/ZU/DEINEM/VAULT/[WIKI-ORDNER]"
 
     ks = anker(wiki)
+    if not ks:
+        print("ABBRUCH: 0 Anker-Seiten unter %s gefunden. Pfad pruefen; das ist KEIN fehlerfreies Ergebnis." % wiki, file=sys.stderr)
+        sys.exit(2)
     norm = [k for k in ks if not k["urteil"]]
     print("Staffelungs-Abgleich (Geltung vs. Wirksamkeit) -- rein lokal, kein Netzzugriff")
     print("Stichdatum: %s" % heute)
