@@ -57,7 +57,7 @@ Other agents, analogous to `04-agent-setup.md`:
 | OpenCode | `opencode.json` | `mcp.wiki` with `"type": "local"`, `command: [...]`, `enabled: true` |
 | Gemini CLI | `~/.gemini/settings.json` | `mcpServers.wiki` with `command` + `args` |
 
-## The seven tools
+## The eight tools
 
 | Tool | Parameters | Returns |
 |---|---|---|
@@ -65,6 +65,7 @@ Other agents, analogous to `04-agent-setup.md`:
 | `search_wiki` | `query` (required), `limit` (default 20), `regex` (default `false`), `folder` (optional) | matching files with up to three hit lines each (`line_no`, `text`, truncated to 300 characters) |
 | `get_page` | `path` (required) | `path`, `title`, `frontmatter`, `content` |
 | `get_norm` | `norm` (required) | `node_page` (the norm node page) and `citing_pages` (all pages carrying the norm in their `normen:` frontmatter) |
+| `get_relations` | `page` (required) | typed relations from `relationen:` in both directions |
 | `get_backlinks` | `page` (required) | all pages with a wikilink to the page, up to two context lines each |
 | `list_unverified` | `limit` (default 50) | pages that have sources but no `verifiziert:`, plus pages with an open `[!unbelegt]` finding, each with a `reason` |
 | `list_stale` | `days` (default 365), `limit` (default 50) | pages whose `rechtsstand:` is older than `days`, sorted by `age_days` descending |

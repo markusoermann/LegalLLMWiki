@@ -71,7 +71,7 @@ In the vault's `.mcp.json` (or in the client configuration):
 `--exclude` may be given more than once and refers to folder names, not paths.
 Directories beginning with `.` (such as `.obsidian`) are always skipped anyway.
 
-## The 7 tools
+## The 8 tools
 
 | Tool | Parameters | Result |
 |---|---|---|
@@ -79,6 +79,7 @@ Directories beginning with `.` (such as `.obsidian`) are always skipped anyway.
 | `search_wiki` | `query` (required), `limit` (default 20), `regex` (default `false`), `folder` (optional) | matching files with up to three matching lines each (`line_no`, `text`, truncated to 300 characters) |
 | `get_page` | `path` (required) | `path`, `title`, `frontmatter`, `content` |
 | `get_norm` | `norm` (required) | `node_page` (the norm-node page) and `citing_pages` (all pages carrying the norm in their `normen:` front matter) |
+| `get_relations` | `page` (required) | typed relations from `relationen:` in both directions |
 | `get_backlinks` | `page` (required) | all pages with a wikilink to the page, up to two context lines each |
 | `list_unverified` | `limit` (default 50) | pages with sources but without `verifiziert:`, plus pages with an open `[!unbelegt]` finding, each with a `reason` |
 | `list_stale` | `days` (default 365), `limit` (default 50) | pages whose `rechtsstand:` is older than `days`, descending by `age_days` |

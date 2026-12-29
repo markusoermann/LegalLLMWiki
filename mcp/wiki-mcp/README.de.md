@@ -78,7 +78,7 @@ In der `.mcp.json` des Vaults (oder in der Client-Konfiguration):
 Verzeichnisse, die mit `.` beginnen (etwa `.obsidian`), werden ohnehin immer
 übersprungen.
 
-## Die 7 Tools
+## Die 8 Tools
 
 | Tool | Parameter | Ergebnis |
 |---|---|---|
@@ -86,6 +86,7 @@ Verzeichnisse, die mit `.` beginnen (etwa `.obsidian`), werden ohnehin immer
 | `search_wiki` | `query` (Pflicht), `limit` (Standard 20), `regex` (Standard `false`), `folder` (optional) | Trefferdateien mit je bis zu drei Fundzeilen (`line_no`, `text`, auf 300 Zeichen gekürzt) |
 | `get_page` | `path` (Pflicht) | `path`, `title`, `frontmatter`, `content` |
 | `get_norm` | `norm` (Pflicht) | `node_page` (Normknoten-Seite) und `citing_pages` (alle Seiten mit der Norm im `normen:`-Frontmatter) |
+| `get_relations` | `page` (Pflicht) | typisierte Beziehungen aus `relationen:` in beide Richtungen |
 | `get_backlinks` | `page` (Pflicht) | alle Seiten mit einem Wikilink auf die Seite, je bis zu zwei Kontextzeilen |
 | `list_unverified` | `limit` (Standard 50) | Seiten mit Quellen, aber ohne `verifiziert:`, sowie Seiten mit offenem `[!unbelegt]`-Befund, je mit `reason` |
 | `list_stale` | `days` (Standard 365), `limit` (Standard 50) | Seiten mit `rechtsstand:` älter als `days`, absteigend nach `age_days` |

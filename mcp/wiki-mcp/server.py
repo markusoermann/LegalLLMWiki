@@ -19,8 +19,9 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
-WIKI_MCP_VERSION = "1.0.0"
+WIKI_MCP_VERSION = "1.1.0"
 
 DEFAULT_PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "wiki"
@@ -52,9 +53,19 @@ def truncate(text, limit=MAX_LINE_LENGTH):
     return text
 
 
+def nfc(value):
+    """Bringt Text in die Unicode-Form NFC.
+
+    macOS/iCloud liefert Dateinamen teils in NFD (`ö` = `o` + Trema), während
+    Seitentexte, Argumente und Anfragen NFC verwenden. Ohne Angleichung greifen
+    `--exclude` und der Seitenabruf bei Namen mit Umlauten nicht.
+    """
+    return unicodedata.normalize("NFC", str(value))
+
+
 def normalize_ws(value):
-    """Normalisiert Whitespace und liefert eine kleingeschriebene Fassung."""
-    return re.sub(r"\s+", " ", str(value)).strip().lower()
+    """Normalisiert Unicode-Form und Whitespace, liefert Kleinschreibung."""
+    return re.sub(r"\s+", " ", nfc(value)).strip().lower()
 
 
 def strip_quotes(value):
@@ -92,6 +103,7 @@ def parse_inline_list(raw):
 
 KEY_RE = re.compile(r"^([^\s:#][^:]*?)\s*:\s*(.*)$")
 LIST_ITEM_RE = re.compile(r"^\s*-\s+(.*)$")
+SUBKEY_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:\s+(.*)$")
 WIKILINK_RE = re.compile(r"\[\[([^\[\]]+)\]\]")
 
 
@@ -99,8 +111,9 @@ def parse_frontmatter(text):
     """Zerlegt ein Dokument in YAML-Frontmatter (dict) und Rumpftext.
 
     Unterstützt werden `key: wert`, `key: [a, b]` sowie mehrzeilige Listen
-    mit `  - wert`. Der Parser ist bewusst einfach gehalten und deckt das im
-    Wiki verwendete Format ab; verschachtelte Strukturen werden ignoriert.
+    mit `  - wert`. Listeneinträge, denen eingerückte `key: wert`-Zeilen
+    folgen (so in `relationen:`), werden als dict gelesen. Der Parser ist
+    bewusst einfach gehalten; tiefere Verschachtelung wird ignoriert.
     """
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---":
@@ -125,6 +138,19 @@ def parse_frontmatter(text):
             if not isinstance(frontmatter.get(current_key), list):
                 frontmatter[current_key] = []
             frontmatter[current_key].append(strip_quotes(item_match.group(1)))
+            continue
+        if raw_line[0] in " \t" and current_key is not None:
+            entries = frontmatter.get(current_key)
+            sub_match = SUBKEY_RE.match(raw_line.strip())
+            if sub_match is not None and isinstance(entries, list) and entries:
+                if not isinstance(entries[-1], dict):
+                    first = SUBKEY_RE.match(entries[-1])
+                    if first is None:
+                        continue
+                    entries[-1] = {first.group(1):
+                                   strip_quotes(first.group(2))}
+                entries[-1][sub_match.group(1)] = strip_quotes(
+                    sub_match.group(2))
             continue
         key_match = KEY_RE.match(raw_line)
         if key_match is None:
@@ -208,7 +234,7 @@ class WikiIndex(object):
         self.root = os.path.realpath(wiki_root)
         if not os.path.isdir(self.root):
             raise WikiError("Wiki-Root existiert nicht: " + str(wiki_root))
-        self.excludes = set(excludes or [])
+        self.excludes = set(nfc(name) for name in excludes or [])
         self.pages = {}
         self.indexed_at = None
         self.refresh(force=True)
@@ -220,14 +246,14 @@ class WikiIndex(object):
         for dirpath, dirnames, filenames in os.walk(self.root):
             dirnames[:] = [name for name in dirnames
                            if not name.startswith(".")
-                           and name not in self.excludes]
+                           and nfc(name) not in self.excludes]
             for filename in filenames:
                 if not filename.endswith(".md"):
                     continue
                 if filename.startswith("."):
                     continue
                 full = os.path.join(dirpath, filename)
-                rel = os.path.relpath(full, self.root)
+                rel = nfc(os.path.relpath(full, self.root))
                 yield rel, full
 
     def _read(self, rel, full):
@@ -236,7 +262,7 @@ class WikiIndex(object):
             stat = os.stat(full)
             handle = open(full, "r", encoding="utf-8", errors="replace")
             try:
-                text = handle.read()
+                text = nfc(handle.read())
             finally:
                 handle.close()
         except (IOError, OSError) as error:
@@ -319,7 +345,7 @@ class WikiIndex(object):
 
 def normalize_page_path(raw):
     """Normalisiert einen Seitenpfad: ohne führendes `./`, immer mit `.md`."""
-    path = str(raw).strip()
+    path = nfc(raw).strip()
     path = path.replace("\\", "/")
     while path.startswith("./"):
         path = path[2:]
@@ -353,11 +379,46 @@ def tool_wiki_info(index, arguments):
     }
 
 
+# Gewicht nach Seitentyp: Wiki-Seiten vor Notizen, Verwaltungsdateien zuletzt.
+TYPE_WEIGHT = {"wiki-page": 1.0, "wiki-workflow": 0.8, "hub": 0.6,
+               "lernnotiz": 0.4, "notiz": 0.4, "quelle": 0.4,
+               "wiki-index": 0.05, "wiki-schema": 0.05}
+
+
+def score_page(page, patterns):
+    """Relevanz einer Seite: Titel vor Überschriften vor Häufigkeit im Text.
+
+    Je Suchbegriff zählt der beste Titeltreffer, dazu Überschriften und die
+    gedeckelte Häufigkeit; so gewinnt nicht allein die längste Seite.
+    """
+    title = page.title.lower()
+    headings = "\n".join(line for line in page.body.split("\n")
+                         if line.startswith("#")).lower()
+    body = page.content.lower()
+    score = 0.0
+    for pattern in patterns:
+        found = pattern.search(title)
+        if found is not None:
+            if found.group(0) == title:
+                score += 100
+            elif found.start() == 0:
+                score += 60
+            else:
+                score += 40
+        score += 5 * min(len(pattern.findall(headings)), 4)
+        score += min(len(pattern.findall(body)), 20)
+    kind = (as_list(page.frontmatter.get("type")) or [""])[0]
+    if page.path == "log.md":
+        kind = "wiki-index"
+    return score * TYPE_WEIGHT.get(kind, 0.3)
+
+
 def tool_search_wiki(index, arguments):
-    """Volltextsuche über alle indexierten Seiten."""
+    """Volltextsuche über alle indexierten Seiten, nach Relevanz sortiert."""
     query = arguments.get("query")
     if not query or not str(query).strip():
         raise WikiError("Parameter 'query' ist erforderlich.")
+    query = nfc(query)
     limit = int(arguments.get("limit", 20) or 20)
     use_regex = bool(arguments.get("regex", False))
     folder = arguments.get("folder")
@@ -374,10 +435,12 @@ def tool_search_wiki(index, arguments):
                     for part in str(query).split("|") if part.strip()]
         if not literals:
             raise WikiError("Parameter 'query' enthält keinen Suchbegriff.")
+    patterns = [matcher] if matcher is not None else [
+        re.compile(re.escape(literal)) for literal in literals]
 
     folder_prefix = None
     if folder and str(folder).strip():
-        folder_prefix = str(folder).strip().strip("/").lower()
+        folder_prefix = nfc(folder).strip().strip("/").lower()
 
     results = []
     for page in index.sorted_pages():
@@ -402,11 +465,13 @@ def tool_search_wiki(index, arguments):
                 "path": page.path,
                 "title": page.title,
                 "type": page.frontmatter.get("type"),
+                "score": round(score_page(page, patterns), 1),
                 "matches": matches,
             })
-        if len(results) >= limit:
-            break
-    return {"query": query, "count": len(results), "results": results}
+    results.sort(key=lambda item: (-item["score"], item["path"]))
+    shown = results[:limit]
+    return {"query": query, "count": len(shown), "total": len(results),
+            "results": shown}
 
 
 def tool_get_page(index, arguments):
@@ -446,16 +511,80 @@ def tool_get_page(index, arguments):
     }
 
 
+CITATION_RE = re.compile(r"^((?:art\.?|§§?)\s*\d.*?)\s+([^\d\s].*)$")
+
+
+def normalize_norm(value):
+    """Vereinheitlicht eine Normangabe zu `gesetz art. n` bzw. `gesetz § n`.
+
+    `Art. 6 DSGVO` und `DSGVO Art. 6` ergeben dieselbe Form.
+    """
+    text = normalize_ws(value)
+    text = re.sub(r"\bart\.?\s*(?=\d)", "art. ", text)
+    text = re.sub(r"§\s*(?=\d)", "§ ", text)
+    match = CITATION_RE.match(text)
+    if match is not None:
+        rest = re.match(r"^((?:ff?\.|(?:abs\.|s\.|satz|nr\.|lit\.|uabs\.)"
+                        r"\s*\S+)\s+)+",
+                        match.group(2))
+        cut = rest.end() if rest is not None else 0
+        law = match.group(2)[cut:].strip()
+        place = (match.group(1) + " " + match.group(2)[:cut]).strip()
+        if law:
+            text = law + " " + place
+    return text
+
+
+def norm_pattern(needle):
+    """Muster für ganze Normangaben: `art. 6` trifft nicht `art. 65`."""
+    return re.compile(r"(?<!\w)" + re.escape(needle) + r"(?!\w)")
+
+
+def relation_entries(page):
+    """Die typisierten Beziehungen einer Seite als Liste von dicts."""
+    entries = page.frontmatter.get("relationen")
+    if not isinstance(entries, list):
+        return []
+    return [entry for entry in entries
+            if isinstance(entry, dict) and entry.get("ziel")]
+
+
+def tool_get_relations(index, arguments):
+    """Liefert die Kanten einer Seite aus `relationen:`, beide Richtungen."""
+    raw = arguments.get("page")
+    if raw is None or not str(raw).strip():
+        raise WikiError("Parameter 'page' ist erforderlich.")
+    name = os.path.basename(normalize_page_path(raw))[:-3]
+    target = normalize_ws(name)
+    pages = index.by_title(name)
+    if not pages:
+        target = normalize_norm(name)
+        pages = index.by_title(target)
+    outgoing = [dict(entry, quelle=page.title) for page in pages
+                for entry in relation_entries(page)]
+    incoming = [dict(entry, quelle=page.title, path=page.path)
+                for page in index.sorted_pages()
+                for entry in relation_entries(page)
+                if normalize_ws(split_wikilink(
+                    entry["ziel"].replace("[[", "").replace("]]", "")))
+                == target]
+    if not pages and not incoming:
+        raise WikiError("Seite nicht gefunden: " + str(raw))
+    return {"page": pages[0].title if pages else name,
+            "outgoing": outgoing, "incoming": incoming}
+
+
 def tool_get_norm(index, arguments):
     """Liefert Normknoten und alle Seiten, die die Norm im Frontmatter führen."""
     norm = arguments.get("norm")
     if not norm or not str(norm).strip():
         raise WikiError("Parameter 'norm' ist erforderlich.")
-    needle = normalize_ws(norm)
+    needle = normalize_norm(norm)
+    pattern = norm_pattern(needle)
 
     node_page = None
     for page in index.sorted_pages():
-        if normalize_ws(page.title) == needle:
+        if normalize_norm(page.title) == needle:
             node_page = {"path": page.path, "frontmatter": page.frontmatter}
             break
 
@@ -464,8 +593,7 @@ def tool_get_norm(index, arguments):
         entries = as_list(page.frontmatter.get("normen"))
         hits = []
         for entry in entries:
-            value = normalize_ws(entry)
-            if value.startswith(needle) or needle in value:
+            if pattern.search(normalize_norm(entry)) is not None:
                 hits.append(entry)
         if hits:
             citing.append({
@@ -473,6 +601,15 @@ def tool_get_norm(index, arguments):
                 "title": page.title,
                 "norm_entries": hits,
             })
+    if node_page is None and not citing:
+        broader = re.split(r"\s(?:abs\.|satz|s\.|nr\.|lit\.|uabs\.)\s",
+                           needle)[0]
+        if broader != needle:
+            result = tool_get_norm(index, {"norm": broader})
+            result["norm"] = norm
+            result["hinweis"] = ("Keine Einträge zu dieser genauen Angabe; "
+                                 "Ergebnis für: " + broader)
+            return result
     return {
         "norm": norm,
         "node_page": node_page,
@@ -591,7 +728,9 @@ TOOLS = [
         "description": (
             "Volltextsuche über alle Wiki-Seiten. Ohne 'regex' wird 'query' "
             "als Literal gesucht; '|' trennt mehrere Literale als ODER. "
-            "Liefert je Datei bis zu drei Trefferzeilen."),
+            "Treffer sind nach Relevanz sortiert (Titel, Überschriften, "
+            "Häufigkeit; Wiki-Seiten vor Notizen). Je Datei bis zu drei "
+            "Trefferzeilen; 'total' nennt die Zahl aller Treffer."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -644,7 +783,8 @@ TOOLS = [
         "description": (
             "Liefert zu einer Norm (z. B. 'DSGVO Art. 6') die Normknoten-Seite "
             "sowie alle Seiten, die die Norm im Frontmatter-Feld 'normen' "
-            "führen."),
+            "führen. 'Art. 6 DSGVO' und 'DSGVO Art. 6' sind gleichwertig; "
+            "Absätze sind eingeschlossen, 'Art. 65' nicht."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -657,6 +797,25 @@ TOOLS = [
             "additionalProperties": False,
         },
         "handler": tool_get_norm,
+    },
+    {
+        "name": "get_relations",
+        "description": (
+            "Liefert die typisierten Beziehungen einer Seite aus dem "
+            "Frontmatter-Feld 'relationen' (z. B. 'setzt um', 'verdrängt "
+            "von'), ausgehend und eingehend."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "page": {
+                    "type": "string",
+                    "description": "Seitenname oder relativer Pfad.",
+                },
+            },
+            "required": ["page"],
+            "additionalProperties": False,
+        },
+        "handler": tool_get_relations,
     },
     {
         "name": "get_backlinks",
